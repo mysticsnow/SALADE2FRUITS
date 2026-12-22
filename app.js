@@ -24,21 +24,12 @@ function warn(t){
 }
 function handle(a){
  let [key,v,j,k]=a.split(':'),i=+v,p=plan(),b=p?.blocks[i];
+ if(key.startsWith('v-'))return vAction(key,i,+j,+k);
  switch(key){
   case 'go':return go(v);
   case 'back':if(history.state?.page&&history.length>1&&screen!=='finish')history.back();else go('home',{},true);break;
   case 'close':closeModal();break;
   case 'more':case 'less':{const f=$('#setup');f.elements.slide.value=f.elements.mins.value=cap(+f.elements.mins.value+(key==='more'?5:-5),10,120);break}
-  case 'refresh':case 'regen':{
-   if(key==='regen'&&p.blocks.filter(b=>b.moves.length).every(b=>b.lock))return toast('Déverrouille un bloc pour le régénérer.');
-   const old=signature(p);let x;for(let tries=0;tries<6;tries++){x=propose(p.c,p,key==='refresh'?b.kind:'');if(signature(x)!==old)break}
-   db.plan=x;save();render();if(old===signature(x))toast('Aucune autre combinaison disponible.');break}
-  case 'lock':b.lock=!b.lock;save();render();toast(b.lock?'Ce bloc sera conservé lors de la régénération.':'Bloc déverrouillé');break;
-  case 'edit':editMove(i,+j);break;
-  case 'replace':{
-   const m=move(+k,b.kind,p.c);
-   if(E(b.moves[j].id).eq.includes('R')&&+k===157){m.n=b.moves[j].n;m.seconds=true}
-   b.moves[j]=m;save();closeModal();render();break}
   case 'favorite':{
    const n=db.saved.findIndex(x=>signature(x)===signature(p));if(n<0)db.saved.push(clone(p));else db.saved.splice(n,1);
    save();render();toast(n<0?'Séance ajoutée aux favoris':'Séance retirée des favoris');break}
@@ -63,8 +54,8 @@ function handle(a){
   case 'next':if(countdown){countdown=0;timer.since=Date.now()}advance(false);break;
   case 'round+':case 'round-':draft.rounds=Math.max(0,draft.rounds+(key==='round+'?1:-1));persistTimer();tick(true);break;
   case 'wide':if(document.fullscreenElement)document.exitFullscreen();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>toast('Plein écran indisponible'));else toast('Plein écran indisponible sur cet appareil');break;
-  case 'sets':setsUI(i);break;
-  case 'extraSet':{const block=p.blocks.find(b=>b.kind==='s'),rows=$('#setrows');rows.insertAdjacentHTML('beforeend',setRow(block,block.moves[i],rows.children.length));break}
+  case 'sets':setsUI(i,+j);break;
+  case 'extraSet':{const block=p.blocks[i],rows=$('#setrows');rows.insertAdjacentHTML('beforeend',setRow(block,block.moves[+j],rows.children.length));break}
   case 'entry':sessionInfo(i);break;
   case 'remove':show('Supprimer cette séance ?',btn('yesRemove:'+i,'Supprimer','danger')+btn('close','Annuler','plain gap'));break;
   case 'yesRemove':db.history=db.history.filter(h=>h.id!==i);invalidate();closeModal();render();break;
@@ -82,17 +73,25 @@ function handle(a){
    if(j!=='standard')db[j].push(i);
    invalidate();closeModal();filterLib();break;
   case 'backup':backup();break;
+  case 'backupV1':backup(true);break;
+  case 'dismissMigration':migration.count=0;migration.first=false;$('.transfer')?.remove();break;
   case 'restore':$('#import').click();break;
-  case 'confirmImport':if(imported){db=imported;imported=null;save();go('home',{},true)}break
+  case 'confirmImport':if(imported){
+   imported.legacyIds=db.legacyIds||[];
+   if(readBlocked)throw Error('Le stockage est inaccessible. La restauration n’a pas été effectuée.');
+   saveLocalState(localStorage,imported);
+   db=imported;imported=null;migration.count=0;migration.first=false;localOK=true;go('home',{},true)
+  }break
  }
 }
 document.addEventListener('click',e=>{
  const action=e.target.closest('[data-act]')?.dataset.act;
- if(e.target.closest('[data-demo]')&&timer)pauseTime();
+
  if(action)try{handle(action)}catch(err){console.error(err);warn(err.message)}
 });
 document.addEventListener('input',e=>{
  const t=e.target,f=t.form;
+ if(t.name==='finMins')syncFields(t);
  if(t.name==='slide')f.elements.mins.value=t.value;
  if(t.name==='mins')f.elements.slide.value=t.value;
  if(t.name==='rpe')$('#rpeValue').textContent=t.value+'/10';
@@ -104,6 +103,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  const t=e.target;
+ syncFields(t);
  if(t.name==='run'){$('#runpanel').hidden=t.value==='off';if(t.value==='off'){t.form.elements.runMin.value=8;t.form.elements.meters.value=''}}
  if(t.id==='sound'){db.sound=t.checked;save()}
  if(t.id==='import')restore(t.files[0]);
@@ -123,16 +123,13 @@ document.addEventListener('submit',e=>{
    case 'profile':{
     if(!fd.get('name').trim())throw Error('Indique un prénom.');
     db.name=fd.get('name').trim();db.goal=+fd.get('goal');db.gear=fd.getAll('gear');invalidate();closeModal();render();break}
-   case 'edit':{
-    const m=plan().blocks[f.dataset.i].moves[f.dataset.j],kg=+fd.get('kg');
-    if(kg&&!validKg(kg))throw Error('Choisis une charge disponible.');
-    if(fd.has('n'))m.n=+fd.get('n');m.kg=kg||null;m.why='';save();closeModal();render();break}
+   case 'edit':case 'blockEdit':case 'finisher':case 'newBlock':vSubmit(f,fd);break;
   }
  }catch(err){const el=f.querySelector('.wrong');if(el){el.textContent=err.message;el.scrollIntoView({block:'nearest'})}else warn(err.message)}
 });
 window.addEventListener('pagehide',persistTimer);
-document.addEventListener('visibilitychange',()=>{if(timer){if(document.hidden)persistTimer();else{wake();tick(true)}}});
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(timer&&!timer.waiting){if(document.hidden)persistTimer();else{wake();tick(true)}}});
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 try{history.replaceState({k:'home'},'')}catch{}
 home()
 

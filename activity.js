@@ -2,7 +2,7 @@
 const effort=r=>`<label><span class="line">Difficulté ressentie <output id="rpeValue">${r}/10</output></span><input name="rpe" type="range" min="1" max="10" value="${r}"></label>`;
 function invalidate(){if(!db.active)db.plan=null;save()}
 function record(h){
- db.history.unshift(h);db.history.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);invalidate();go('activity',{week:monday(h.date)},true);toast('Séance enregistrée')
+ db.history.unshift(h);db.history.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);invalidate();go('activity',{week:monday(h.date)},true);toast(localOK?'Séance enregistrée':'Enregistrement local impossible. Exporte tes données avant de quitter.')
 }
 function entry(h){
  return btn('entry:'+h.id,`<span class="tile ${h.box?'orange':''}">${I(h.box?'box':'home')}</span><span class="grow"><b>${esc(h.title)}</b><small>${formatDate(h.date)} · ${h.box?'Box':'Maison'} · ${duration(h.min)}${h.partial?' · Partielle':''}</small></span>${I('right',17)}`,'row')
@@ -29,7 +29,7 @@ function storeBox(fd){
 function sessionInfo(id){
  const h=db.history.find(h=>h.id===id);
  show(h.title,`<p>${formatDate(h.date)} · ${duration(h.min)} · Difficulté ${h.rpe}/10</p>
- <small>${h.groups.map(g=>groups[g]).join(' · ')}</small>${h.box?`<p>${esc(h.moves)}</p>`:h.plan.blocks.map(b=>`<h3>${esc(b.title)} · ${b.mins} min</h3>${b.moves.map(m=>`<p>${reps(m)} ${E(m.id).name}${setText(h.sets[m.id])}</p>`).join('')}`).join('')}
+ <small>${h.groups.map(g=>groups[g]).join(' · ')}</small>${h.box?`<p>${esc(h.moves)}</p>`:h.plan.blocks.map((b,i)=>`<h3>${esc(blockName(b))} · ${b.mins} min</h3>${h.log?`<small>Réalisé · ${mm(h.log.find(x=>x.i===i)?.seconds||0)}</small>`:''}${b.moves.map(m=>`<p>${labelFor(b,m)} ${E(m.id).name}${setText(h.perBlock?h.perBlock[b.uid]?.[m.id]:h.sets[m.id])}</p>`).join('')}`).join('')}
  ${h.wodTime!=null?`<p class="panel">WOD · ${mm(h.wodTime)} · ${h.rounds} tours + ${h.reps} reps</p>`:''}
  <p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(h.notes)}</p>${!h.box?btn('replay:'+id,'Refaire cette séance','primary gap'):''}${btn('remove:'+id,'Supprimer cette activité','plain rust gap')}`)
 }
@@ -67,7 +67,7 @@ function statPanel(){
  const time=k=>house.reduce((v,x)=>v+x.plan.blocks.filter(b=>b.kind===k).reduce((a,b)=>a+b.mins,0),0);
  return `<div class="gap">${sel('period',{7:'7 derniers jours',28:'4 dernières semaines',90:'90 derniers jours',3650:'Toutes les séances'},n)}</div>
  <div class="gap2">${stats([[h.length,'Séances'],[house.length,'Maison'],[h.length-house.length,'Box']])}</div>
- <div class="panel"><div class="line"><strong>Temps cumulé</strong><strong>${duration(h.reduce((a,x)=>a+x.min,0))}</strong></div><small>Prévu à domicile · Renfo ${duration(time('s'))} · WOD et course ${duration(time('m')+time('r'))}</small></div>
+ <div class="panel"><div class="line"><strong>Temps cumulé</strong><strong>${duration(h.reduce((a,x)=>a+x.min,0))}</strong></div><small>Prévu à domicile · Force ${duration(time('s'))} · Renfo ${duration(time('a'))} · Finisher ${duration(time('f'))} · WOD et course ${duration(time('m')+time('r'))}</small></div>
  <h2>Progression</h2>${sel('exercise',Object.fromEntries(ids.map(i=>[i,E(i).name])),id)}
  <div class="panel gap"><small>${E(id).db?'Charge maximale par haltère':'Meilleure série'} · par séance</small>
  ${points.length?`<div class="flex"><span class="stat">${fr(points.at(-1))}${unit}</span>${points.length>1?`<b class="rust">${delta>0?'+':''}${fr(Math.round(delta*100)/100)}${unit}</b>`:''}</div>
@@ -106,8 +106,8 @@ function profile(){
  ${btn('go:library',I('book')+'Bibliothèque d’exercices','primary gap')}
  ${linkRow('favorites','Séances favorites','','heart')}
  <label class="toggle">Signaux sonores<input type="checkbox" class="switch" id="sound" ${db.sound?'checked':''}></label>
- <h2>Mes données</h2><p class="small">Les entraînements restent dans ce navigateur. Exporte une copie avant de changer d’appareil ou de site, ou d’effacer les données du navigateur.</p>
- ${linkRow('backup','Exporter une sauvegarde','Fichier JSON','save')}${linkRow('restore','Restaurer une sauvegarde')}<input type="file" id="import" accept=".json,application/json" hidden>
+ <h2>Mes données</h2><small class="version">SALADE2FRUITS · V2.0</small><p class="small">Les entraînements restent dans ce navigateur. Exporte une copie avant de changer d’appareil ou de site, ou d’effacer les données du navigateur.</p>
+ ${linkRow('backup','Exporter une sauvegarde','Fichier JSON','save')}${migration?.legacy&&!migration.unreadable?linkRow('backupV1','Exporter la copie V1','Données antérieures à la mise à jour','save'):''}${linkRow('restore','Restaurer une sauvegarde')}<input type="file" id="import" accept=".json,application/json" hidden>
  <details><summary>Installer sur mon téléphone</summary><p>Ouvre le site avec une connexion. Sur iPhone, choisis Partager puis Sur l’écran d’accueil dans Safari. Sur Android, utilise le menu de Chrome puis Installer l’application ou Ajouter à l’écran d’accueil.</p><small>Les vidéos externes nécessitent une connexion. Les navigateurs peuvent suspendre les signaux sonores en arrière-plan.</small></details>`,'Profil')
 }
 function settings(){
@@ -135,11 +135,12 @@ function favorites(){
 function reuse(p){
  if(db.active)throw Error('Termine d’abord la séance en cours.');
  if(p.blocks.some(b=>b.moves.some(m=>!enabled(E(m.id),p.c))))throw Error('Un exercice est exclu ou son matériel est indisponible. Vérifie ton profil.');
- db.plan=clone(p);db.plan.day=day();save();go('plan')
+ db.plan=clone(p);db.plan.c={...defaults(),...db.plan.c};db.plan.blocks.forEach(identify);db.plan.day=day();save();go('plan')
 }
-function backup(){
- const a=document.createElement('a'),copy=clone(db);delete copy.active;
- a.href=URL.createObjectURL(new Blob([JSON.stringify({application:'SALADE2FRUITS',version:1,data:copy})],{type:'application/json'}));a.download='SALADE2FRUITS-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+function backup(legacy=false){
+ const a=document.createElement('a'),copy=legacy?parseState(localStorage.getItem(PREVIOUS_KEY)):clone(db);
+ delete copy.active;delete copy.legacyIds;
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({application:'SALADE2FRUITS',version:1,data:copy})],{type:'application/json'}));a.download=(legacy?'SALADE2FRUITS-V1-':'SALADE2FRUITS-V2-')+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 let imported=null;
 async function restore(file){
@@ -148,14 +149,14 @@ async function restore(file){
   if(file.size>25000000)throw Error();
   const o=JSON.parse(await file.text(),(k,v)=>{
    if(['__proto__','prototype','constructor'].includes(k)||/[<>"'&]/.test(k))throw Error();
-   if(typeof v==='string'&&k!=='notes'&&k!=='moves'&&k!=='name'&&k!=='title'&&/[<>"&]/.test(v))throw Error();
+   if(typeof v==='string'&&k!=='memo'&&k!=='tempo'&&k!=='notes'&&k!=='moves'&&k!=='name'&&k!=='title'&&/[<>"&]/.test(v))throw Error();
    return v
   });
   const a=o.data;if(o.application!=='SALADE2FRUITS'||o.version!==1||!a.name||![3,4].includes(a.goal)||!a.gear.every(k=>Object.hasOwn(gear,k))||!['except','liked','rare'].every(k=>a[k].every(id=>E(id)))||!a.history.every(h=>Number.isSafeInteger(h.id)&&/^\d{4}-\d\d-\d\d$/.test(h.date)&&h.groups.every(g=>Object.hasOwn(groups,g))&&Array.isArray(h.used)&&typeof h.min==='number')||!a.config||!Object.hasOwn(modes,a.config.mode))throw Error();
   for(const p of [...a.saved,...a.history.map(h=>h.plan).filter(Boolean)]){
    if(!p.c||!p.blocks.every(b=>typeof b.mins==='number'&&!/[<>"'&]/.test(b.title)&&b.moves.every(m=>E(m.id)&&Number.isInteger(m.n))))throw Error()
   }
-  delete a.active;a.plan=null;imported=a;show('Restaurer les données',`<p>${a.history.length} séances. Cette opération remplacera ton profil et ton historique actuels.</p>${btn('backup','Exporter d’abord une copie','secondary gap')}${btn('confirmImport','Remplacer mes données','primary gap')}`)
+  delete a.active;a.config={...defaults(),...a.config};a.plan=null;imported=a;show('Restaurer les données',`<p>${a.history.length} séances. Cette opération remplacera ton profil et ton historique actuels.</p>${btn('backup','Exporter d’abord une copie','secondary gap')}${btn('confirmImport','Remplacer mes données','primary gap')}`)
  }catch{toast('Sauvegarde incompatible ou illisible. Aucune donnée remplacée.')}
 }
 

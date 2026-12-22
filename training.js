@@ -1,30 +1,65 @@
 
 const plan=()=>db.plan;
-const reps=(m,n=m.n)=>n+(m.seconds||E(m.id).sec?' s':'')+(E(m.id).one?' / côté':'');
+const reps=(m,n=m.n)=>n+(m.seconds||E(m.id).sec?' s':'')+(E(m.id).one&&!m.seconds?' / côté':'');
 const loadText=m=>E(m.id).db?(m.kg?`${E(m.id).eq.includes('D')?'2 × ':''}${kg(m.kg)}`:'Charge libre'):equipment(E(m.id));
-const isTimed=b=>['Tabata','Intervals'].includes(b.title);
-const signature=p=>JSON.stringify(p.blocks);
+const isTimed=b=>b.kind==='f'||['Tabata','Intervals'].includes(b.title);
+const signature=p=>JSON.stringify(p.blocks,(k,v)=>['uid','lock'].includes(k)?undefined:v);
+const rollTime=b=>b.kind==='f'?b.on:b.title==='Tabata'?20:[30,40,45][b.level];
+const timeLabel=p=>total(p)===coreTime(p)?`${total(p)} min`:`${coreTime(p)} + ${total(p)-coreTime(p)} min`;
+const blockName=b=>b.kind==='m'?'Metcon · '+b.title:b.kind==='f'?'Finisher · '+b.title:b.title;
+const labelFor=(b,m,delta=0)=>isTimed(b)?rollTime(b)+' s':reps(m,Math.max(b.title==='Ladder ↓'?(m.seconds||E(m.id).sec?5:2):1,m.n+delta*((m.seconds||E(m.id).sec)?(b.title==='Death By'?5:2.5):1)));
+const shortTime=p=>`<div class="durationInfo"><b>${timeLabel(p)}</b>${total(p)!==coreTime(p)?`<small>${total(p)} min au total</small>`:''}</div>`;
 function renderPlan(){
  const p=plan();if(!p)return go('home');
  const fav=db.saved.some(x=>signature(x)===signature(p));
- shell(`<div class="line"><div class="flex">${I('clock',20)}<b>${total(p)} min</b> · ${p.c.mode==='auto'?'Hybride':modes[p.c.mode]}</div>${btn('favorite',I('heart',25,fav),'flat '+(fav?'orange':''),fav?'Retirer des favoris':'Ajouter aux favoris')}</div>
- <details><summary>Échauffement <small>Hors chrono</small></summary><p>Commence par 2 min de marche active et de mobilité douce. Répète les premiers gestes de la séance sans charge, puis avec une charge légère à ton rythme.</p>${btn('warm','Lancer 5 minutes','secondary')}</details>
- ${p.blocks.map((b,i)=>`<section class="block"><div class="bar"><span class="num orange">${pad(i+1)}</span><h2 class="grow">${esc(b.title)}</h2><strong>${b.mins} min</strong>${b.moves.length?icon('lock:'+i,b.lock?'lock':'unlock',b.lock?'Déverrouiller':'Verrouiller',b.lock?'flat orange':'flat')+(!b.lock?icon('refresh:'+i,'shuffle','Changer les exercices'):''):''}</div>
- <small>${esc(details(b))}</small>${b.kind==='s'?`<small>${esc(b.note)}</small>`:''}
- ${b.moves.map((m,j)=>`<div class="row"><button type="button" class="grow" data-act="edit:${i}:${j}" style="text-align:left;justify-content:start"><strong>${isTimed(b)?(b.title==='Tabata'?'20 s':[30,40,45][b.level]+' s'):reps(m)}</strong><span>${E(m.id).name}<small>${loadText(m)}${m.why?' · '+esc(m.why):''}</small></span></button>${icon('edit:'+i+':'+j,'edit','Ajuster ou remplacer','flat',17)}${video(m.id)}</div>`).join('')}</section>`).join('')}
- <details><summary>Retour au calme <small>Hors chrono</small></summary><p>Marche doucement pendant 2 minutes, puis relâche les épaules et ralentis ta respiration. Ajoute des mouvements doux selon ton ressenti.</p>${btn('cool','Lancer 3 minutes','secondary')}</details>
- <div class="actions">${btn('start',I('play',19)+'Démarrer la séance','primary')}</div>
- <div class="grid gap">${btn('go:setup','Personnaliser','secondary')}${btn('regen','Régénérer','secondary')}</div><small class="gap">Le chrono fixe la limite de chaque bloc. Ajuste tes répétitions et tes charges pour garder un geste maîtrisé. Arrête-toi en cas de douleur.</small>`,p.title)
+ shell(`<div class="line intro">${shortTime(p)}<small>${modes[p.c.mode]}</small>${btn('favorite',I('heart',24,fav),'flat '+(fav?'orange':''),fav?'Retirer des favoris':'Ajouter aux favoris')}</div>
+ ${summaryStrip(p)}
+ ${btn('start',I('play',18)+'Démarrer la séance','primary gap')}
+ <details><summary>Échauffement <small>Hors chrono</small></summary><p>Commence par 2 min de marche active et de mobilité douce. Répète les premiers gestes sans charge, puis avec une charge légère à ton rythme.</p>${btn('warm','Lancer 5 minutes','secondary')}</details>
+ <div id="timeline">${timeline(p)}</div>
+ <details><summary>Retour au calme <small>Hors chrono</small></summary><p>Marche doucement pendant 2 minutes, puis relâche les épaules et ralentis ta respiration.</p>${btn('cool','Lancer 3 minutes','secondary')}</details>
+ <div class="actions">${btn('start',I('play',18)+'Démarrer la séance','primary')}</div>
+ <div class="grid gap">${btn('go:setup','Personnaliser','secondary')}${btn('v-regen','Régénérer','secondary')}</div>`,esc(p.title))
 }
-function editMove(i,j){
- const b=plan().blocks[i],m=b.moves[j],e=E(m.id);
- const alt=list.filter(x=>x.use!==(b.kind==='s'?'m':'s')&&enabled(x,plan().c)&&!plan().c.sore.some(g=>involved(x).includes(g))&&!plan().blocks.some(a=>a.moves.some(v=>v.id===x.id))&&!(plan().c.mode==='cardio'&&(x.db||x.eq.includes('K')))).sort((a,z)=>(z.g===e.g)-(a.g===e.g));
- show(e.name,`<p>${equipment(e)} · ${groups[e.g]}</p>${video(e.id,'Voir la démo')}<form id="edit" data-i="${i}" data-j="${j}" class="stack gap">
- ${isTimed(b)?'':inp('n',e.sec?'Durée en secondes':'Répétitions'+(e.one?' par côté':''),m.n,'min="1" max="300" required')}
- ${e.db?inp('kg','Charge par haltère (kg)',m.kg||'','min="0.1" max="25" step="any" placeholder="Libre"')+'<small>Jusqu’à 10 kg, puis 12,5 / 15 / 17,5 / 20 / 25 kg.</small>':''}
- ${submit('Appliquer')} </form><h3>Remplacer par</h3>${e.eq.includes('R')&&alt.some(a=>a.id===157)?btn(`replace:${i}:${j}:157`,'Jumping Jacks · même durée','secondary'):''}<input id="findAlt" placeholder="Rechercher un mouvement" aria-label="Rechercher un mouvement">${alt.map(a=>btn(`replace:${i}:${j}:${a.id}`,`<span>${a.name}<small>${equipment(a)} · ${groups[a.g]}</small></span>${I('right',18)}`,'row choice')).join('')}`)
+function summaryStrip(p){
+ return `<div class="strip">${p.blocks.map((b,i)=>b.kind==='t'?'':btn('v-jump:'+i,`<span>${esc(b.kind==='m'?'Metcon':b.kind==='f'?'Finisher':b.title)}</span><b>${b.kind==='f'?'+':''}${b.mins}′</b>`,timer?.i===i?'currentTab':'')).join('')}</div>`
 }
-function newDraft(){return {sets:{},rounds:0,log:[],used:[],wodTime:null}}
+function stimulusUI(b){
+ return `<div class="stimulus" lang="en"><b>Stimulus</b> ${esc(stimulus(b,plan().c))}</div>`
+}
+function moveRow(b,i,m,j,editable,live){
+ const e=E(m.id),old=resistance(b)?lastSets(m.id)[0]?.rows.at(-1):null;
+ const sub=[loadText(m),m.why,m.tempo?'Tempo '+m.tempo:'',m.memo].filter(Boolean).map(esc).join(' · ');
+ const history=old?`<small>Dernière fois · ${old.reps}${e.sec?' s':' reps'}${old.kg?' à '+kg(old.kg):''}</small>`:'';
+ const body=`<span class="rep" data-rep="${j}">${labelFor(b,m)}</span><span class="grow"><b>${e.name}</b><small>${sub}</small>${history}</span>`;
+ const logged=draft.perBlock?.[b.uid]?.[m.id]?.rows?.length;
+ return `<div class="exercise" data-move="${j}">${editable?btn(`v-move:${i}:${j}`,body,'movement','Modifier '+e.name):`<div class="movement">${body}</div>`}<div class="exerciseTools">${editable?icon(`v-move:${i}:${j}`,'edit','Ajuster ou remplacer '+e.name,'flat',17):''}${video(m.id)}</div>
+ ${live&&resistance(b)&&i<=timer.i?btn(`sets:${i}:${j}`,logged?`${logged} série(s) ✓`:'Saisir mes séries','logbutton'):''}</div>`
+}
+function timeline(p,live=false){
+ const idx=live?timer.i:-1,fin=p.blocks.find(b=>b.kind==='f');
+ const html=p.blocks.map((b,i)=>{
+  const current=i===idx,done=live&&i<idx,modifiable=!done&&!b.lock,number=p.blocks.slice(0,i+1).filter(x=>x.kind!=='t').length;
+  const status=done?'Terminé':current?'En cours':live?'À venir':'';
+  if(b.kind==='t')return `<div class="transition ${current?'now':''}" id="block${i}"><span>${done?'✓ ':''}Transition · ${b.mins} min</span>${current?'<b>En cours</b>':''}</div>`;
+  const actions=done?'':b.kind==='f'?(!current?btn('v-fin','Modifier','chip'):''):icon('v-block:'+i,'more','Options du bloc '+blockName(b),'icon');
+  return `<section id="block${i}" class="workblock ${current?'now':done?'completed':''}"><div class="bar"><div class="grow"><span class="eyebrow">${status?status+' · ':''}Bloc ${pad(number)} ${b.lock?' · Verrouillé':''}</span><h2>${esc(blockName(b))}</h2></div><b class="minutes">${b.kind==='f'?'+':''}${b.mins} min</b>${actions}</div>
+  <div class="instruction">${esc(details(b))}${resistance(b)&&b.note&&b.method!=='EMOM force'?`<small>${esc(b.note)}</small>`:''}${b.memo?`<p>${esc(b.memo)}</p>`:''}</div>
+  ${stimulusUI(b)}
+  ${b.moves.map((m,j)=>moveRow(b,i,m,j,modifiable,live)).join('')}
+  <div class="toolrow">${modifiable&&b.moves.length&&b.title!=='Death By'?btn('v-addmove:'+i,I('plus',15)+'Exercice','subtle'):''}
+  ${!done&&coreBlock(b)?btn('v-block:'+i,I(b.lock?'lock':'config',16)+'Bloc','subtle'):''}</div>
+  ${current&&resistance(b)&&b.rest?btn('rest','Repos · '+b.rest+' s','secondary gap'):''}
+  ${current&&b.kind==='m'?`<div class="line gap">${icon('round-','minus','Annuler le dernier tour','icon')}<b id="tour">${draft.rounds} tour(s)</b>${btn('round+',I('plus',17)+'Tour','chip active')}</div>`:''}</section>`
+ }).join('');
+ if(live&&p.blocks[idx]?.kind==='f')return html;
+ const goal=p.acceptedMins??p.c.mins,diff=coreTime(p)-goal;
+ const adjust=diff?`<div class="info"><strong>${coreTime(p)} min de séance · objectif ${goal} min</strong><p>Écart de ${diff>0?'+':''}${diff} min, hors suppléments. Les blocs verrouillés ou déjà lancés restent inchangés.</p><div class="toolrow">${btn('v-balance','Rééquilibrer','chip active')}${btn('v-accept','Garder cette durée','chip')}</div></div>`:'';
+ return html+`<div class="adjust">${!fin?`<section class="bonus"><div class="kicker">En supplément</div><h2>Un finisher ?</h2><p class="small">Choisis maintenant ou décide après le dernier bloc.</p>${btn('v-fin',I('plus',18)+'Choisir un finisher','outline gap')}</section>`:''}
+ ${adjust}${btn('v-addblock',I('add',19)+'Ajouter un bloc','plain gap')}</div>`
+}
+
+function newDraft(){return {sets:{},perBlock:{},rounds:0,log:[],used:[],wodTime:null}}
 function persistTimer(){
  if(!timer||timer.free)return;
  db.active={...timer,stored:elapsed(),draft};save()
@@ -39,99 +74,120 @@ function beep(high=false){
 }
 async function wake(){try{if(!awake||awake.released)awake=await navigator.wakeLock?.request("screen")}catch{}}
 function release(){awake?.release().catch(()=>{});awake=null;clearInterval(beat)}
+
 function begin(free=null,restart=false){
- audioReady();wake();
- if(restart){timer={...db.active,spent:db.active.stored,since:0};draft=timer.draft;delete timer.draft;countdown=0}
- else{
+ if(restart){
+  timer={...db.active,spent:db.active.stored,since:0};draft=timer.draft;delete timer.draft;countdown=0;
+  if(timer.waiting){showDecision();return}
+ }else{
   draft=newDraft();timer={i:0,spent:0,since:0,free,restUntil:0,stamp:day()};countdown=Date.now()+3000
  }
- screen='timer';window.scrollTo(0,0);lastTick='';persistTimer();drawTimer();beat=setInterval(tick,180)
+ screen='timer';window.scrollTo(0,0);lastTick='';audioReady();wake();persistTimer();drawTimer();beat=setInterval(tick,180)
+}
+function jumpTo(i){
+ const el=$('#block'+i);
+ if(el)window.scrollTo(0,Math.max(0,window.scrollY+el.getBoundingClientRect().top-($('.timerTop')?.offsetHeight||0)-10))
 }
 function drawTimer(){
  const b=nowBlock(),free=timer.free;
- root.innerHTML=`<main class="shell clock"><div class="bar">${icon('exit','close','Quitter')}<b class="big">${esc(b.title)} · ${b.mins}′</b>${icon('sound',db.sound&&!plan()?.c.quiet?'sound':'mute','Son')}</div>
- <div class="ring"><div><div class="digits num" id="digits"></div><strong id="phase" class="tiny"></strong></div></div><div id="work"></div>
- <div class="actions">${btn('pause','Pause','primary')}${icon('next','next','Terminer ce bloc','icon',27)}</div>
- ${!free?`<div class="line gap">${btn('exit','Terminer la séance','plain')}${btn('wide','Plein écran','plain')}</div>`:''}</main>`;
- tick(true)
+ root.innerHTML=`<main class="shell session">
+ <section class="timerTop">
+ <div class="bar">${icon('exit','close','Quitter ou mettre en pause')}${btn('v-current',esc(blockName(b))+' · '+b.mins+'′','liveTitle grow')}${icon('sound',db.sound&&!plan()?.c.quiet?'sound':'mute','Son')}</div>
+ <div class="clockface"><div><div class="digits num" id="digits" role="timer"></div><b id="phase" class="eyebrow"></b></div>
+ <div class="timeLeft"><small>Bloc <b id="blockLeft"></b></small><small>Séance <b id="totalLeft"></b></small></div></div>
+ <div id="effortNow"></div>
+ <div class="grid controls">${btn('pause','Pause','primary')}${btn('next',(free?'Terminer':b.kind==='f'?'Bilan':'Suivant')+I('next',17),'secondary','Terminer ce bloc')}</div></section>
+ ${free?`<h2>${esc(b.title)}</h2><p>${esc(b.note)}</p>${stimulusUI(b)}`:`
+ <div class="subnav">${btn('v-current','Bloc en cours','subtle')}${btn('wide','Plein écran','subtle')}</div>
+ ${summaryStrip(plan())}<div id="timeline">${timeline(plan(),true)}</div>
+ ${btn('exit','Terminer la séance','plain gap')}`}</main>`;
+ lastTick='';tick(true)
+}
+function updateDigits(sec,caption,left){
+ $('#digits').textContent=sec;$('#phase').textContent=caption;
+ $('#blockLeft').textContent=mm(left);
+ const remain=timer.free?0:plan().blocks.slice(timer.i+1).reduce((a,b)=>a+b.mins*60,0);
+ $('#totalLeft').textContent=mm(left+remain);
+ const mt=$('#modalTime');if(mt)mt.textContent=sec+' · '+(countdown?'Départ':timer.since?'Chrono en cours':'En pause')
 }
 function tick(force=false){
- if(!timer||screen!=='timer')return;
+ if(!timer||screen!=='timer'||timer.waiting)return;
  if(countdown){
   const n=Math.ceil((countdown-Date.now())/1000);
-  if(n>0){if(lastTick!==n){lastTick=n;$('#digits').textContent=n;$('#phase').textContent='PRÉPARE-TOI';$('#work').innerHTML=`<h2>${esc(nowBlock().title)}</h2>`;$('[data-act="pause"]').textContent='Démarrer maintenant';beep()}return}
-  countdown=0;timer.since=Date.now();beep(true);persistTimer()
+  if(n>0){if(lastTick!==n||force){lastTick=n;updateDigits('00:'+pad(n),'Prépare-toi',nowBlock().mins*60);$('[data-act="pause"]').textContent='Démarrer';if(!force)beep()}return}
+  timer.since=countdown;countdown=0;beep(true);persistTimer()
  }
  let t=Math.floor(elapsed()),b=nowBlock();
- while(t>=b.mins*60){
-  if(!advance(true))return;
-  b=nowBlock();t=Math.floor(elapsed())
- }
- const p=phase(b,t,draft.rounds),rest=Math.ceil(timer.restUntil-t),isRest=rest>0&&b.kind==='s',time=isRest?Math.min(rest,p.left):p.sec;
+ if(t>=b.mins*60){advance(true);return}
+ const p=phase(b,t,draft.rounds),rest=Math.ceil(timer.restUntil-t),isRest=rest>0&&resistance(b),time=isRest?Math.min(rest,p.left):p.sec;
  const key=[timer.i,t,timer.since,draft.rounds,rest].join(':');
  if(key===lastTick&&!force)return;
  lastTick=key;
  if(timer.since&&!force){if(time<=3)beep();else if(t>0&&(p.pause!==timer.wasPause||t%60===0||rest===0))beep(true)}
  timer.wasPause=p.pause;
- if(t%10===0)persistTimer();
- $('#digits').textContent=mm(time);
- $('#phase').textContent=isRest?'REPOS':p.pause?'RÉCUPÉRATION':p.all?'TEMPS RESTANT':p.labels.toUpperCase();
- const ring=$('.ring');
- let span=p.all?b.mins*60:60;
- if(b.title==='E2MOM')span=120;
- if(b.title==='E3MOM')span=180;
- if(b.title==='Tabata')span=p.pause?(t%300>=240?60:10):20;
- if(b.title==='Intervals'){span=[30,40,45][b.level];if(p.pause)span=60-span}
- ring.style.setProperty('--angle',360*time/(isRest?b.rest:span)+'deg');
- ring.style.setProperty('--orange',p.pause||isRest?'#30688a':'#ff5515');
- $('[data-act="pause"]').innerHTML=timer.since?I('pause')+'Pause':I('play')+'Reprendre';
- let html='';
- if(!p.all&&b.moves.length){
-  const m=b.moves[p.idx],e=E(m.id),next=b.moves[(p.idx+1)%b.moves.length],delta=p.delta*(e.sec?5:1);
-  html=`<h2>${p.pause?'Ensuite · ':''}${isTimed(b)?'':reps(m,m.n+delta)+' '}${e.name}</h2><b>${loadText(m)}</b><div>${video(m.id,'Voir la démo')}</div>
-   <div class="panel gap"><div class="line"><span><small>${p.pause?'BLOC RESTANT':'À SUIVRE'}</small><b>${p.pause?mm(p.left):b.title==='Death By'?'Une étape de plus':(isTimed(b)?'':reps(next)+' ')+E(next.id).name}</b></span><b>${p.labels}</b></div></div>`
- }else{
-  html=`<div class="small">${esc(details(b))}</div>`+b.moves.map((m,j)=>`<div class="row"><span class="grow"><b>${reps(m,Math.max(E(m.id).sec?5:2,m.n+p.delta*(E(m.id).sec?2.5:1)))} ${E(m.id).name}</b><small>${loadText(m)}</small></span>${b.kind==='s'?btn('sets:'+j,draft.sets[m.id]?.rows?.length?'Saisi ✓':'Saisir','chip'):''}${video(m.id)}</div>`).join('')
- }
- if(b.kind==='s'){
-  if(!p.all)html+=btn('sets:'+p.idx,'Saisir mes séries','plain');
-  if(b.rest)html+=btn('rest',isRest?'Reprendre le travail':'Repos · '+b.rest+' s','secondary gap')
- }
- if(b.kind==='m'&&p.all)html+=`<div class="line gap">${icon('round-','minus','Annuler le dernier tour','icon')}<b>${draft.rounds} tour(s)</b>${btn('round+',I('plus',17)+'Tour','chip active')}</div>`;
- const work=$('#work');if(work.dataset.last!==html){work.innerHTML=html;work.dataset.last=html}
+ if(t%10===0||force)persistTimer();
+ const caption=!timer.since?'En pause':isRest?'Repos':p.pause?'Récupération':!p.all||['E2MOM','E3MOM'].includes(b.title)?p.labels:'Temps restant';
+ updateDigits(mm(time),caption,p.left);
+ const pause=$('[data-act="pause"]');
+ if(pause.dataset.run!==String(!!timer.since)){pause.dataset.run=!!timer.since;pause.innerHTML=timer.since?I('pause',18)+'Pause':I('play',18)+'Reprendre'}
+ const r=$('[data-act="rest"]');if(r)r.textContent=isRest?'Écourter le repos':'Repos · '+b.rest+' s';
+ if($('#tour'))$('#tour').textContent=draft.rounds+' tour(s)';
+ const m=b.moves[p.idx];
+ const finalRest=p.pause&&p.left===p.sec;
+ $('#effortNow').textContent=finalRest?'Fin du bloc après cette récupération.':!p.all&&m?(p.pause?'Ensuite · ':'')+labelFor(b,m,p.delta)+' '+E(m.id).name+(m.kg?' · '+loadText(m):''):b.kind==='t'?b.note:'';
+ document.querySelectorAll('.workblock.now .exercise').forEach((el,j)=>{
+  el.classList.toggle('highlight',!p.all&&p.idx===j&&!p.pause);
+  const label=labelFor(b,b.moves[j],p.delta);
+  if(el.querySelector('.rep').textContent!==label)el.querySelector('.rep').textContent=label
+ })
 }
-
-
 function pauseTime(){if(timer?.since){timer.spent=elapsed();timer.since=0;persistTimer();tick(true)}}
 function stopTime(){release();timer=null;countdown=0;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
 function markBlock(t){
- const b=nowBlock();draft.log.push({i:timer.i,seconds:t});
- if(t>0){let moves=b.moves;if(b.title==='EMOM'||b.method==='EMOM force')moves=moves.slice(0,Math.ceil(t/60));
- draft.used=uniq([...draft.used,...moves.map(m=>m.id)])}
+ const b=nowBlock();draft.log.push({i:timer.i,seconds:t,rounds:b.kind==='m'?draft.rounds:null});
+ if(t>0){let moves=b.moves;if(b.title==='EMOM'||b.method==='EMOM force'||b.kind==='f'||b.title==='Intervals')moves=moves.slice(0,Math.ceil(t/60));
+ draft.used=uniq([...draft.used,...moves.filter(m=>E(m.id).use!=='f').map(m=>m.id)])}
  if(b.kind==='m')draft.wodTime=t
 }
 function advance(auto){
  const b=nowBlock(),limit=b.mins*60,n=auto?limit:Math.min(limit,Math.round(elapsed())),running=timer.since>0,over=auto?Math.max(0,elapsed()-limit):0;
- if(timer.free){beep(true);stopTime();go('plan',{},true);return false}
+ if(timer.free){beep(true);stopTime();go('plan',{},true);return}
+ const keepForm=modal.open&&auto&&b.kind!=='f'&&plan().blocks[timer.i+1]&&plan().blocks[timer.i+1].kind!=='f'&&(
+  !!modal.querySelector('#sets, #finisher')||[...modal.querySelectorAll('form[data-i]')].some(f=>+f.dataset.i>timer.i+1));
+ const editing=modal.open&&!keepForm;if(editing)closeModal();
  markBlock(n);beep(true);countdown=0;
- if(timer.i===plan().blocks.length-1){endTraining(false);return false}
- timer.i++;timer.since=running?Date.now():0;timer.spent=over;timer.restUntil=0;lastTick='';persistTimer();
- if(!auto)drawTimer();else{document.querySelector('.clock .bar b').textContent=nowBlock().title+' · '+nowBlock().mins+'′';window.scrollTo(0,0)}
- return true
+ if(b.kind==='f'){endTraining(false);return}
+ timer.i++;timer.since=0;timer.spent=0;timer.restUntil=0;lastTick='';
+ if(!nowBlock()||nowBlock().kind==='f'){timer.waiting=true;showDecision();return}
+ if(nowBlock().kind==='m')draft.rounds=0;
+ timer.since=running?Date.now():0;timer.spent=over;persistTimer();drawTimer();
+ if(!timer||timer.waiting)return;
+ if(!keepForm&&(!auto||window.scrollY<50))jumpTo(timer.i);
+ if(editing)toast('Bloc terminé. Les modifications non validées ont été annulées.')
+}
+function showDecision(){
+ release();screen='decision';persistTimer();const b=nowBlock();
+ const done=draft.log.reduce((n,x)=>n+x.seconds,0);
+ root.innerHTML=`<main class="shell decision"><div class="kicker">Séance terminée · ${mm(done)}</div><h1>Un dernier bloc ?</h1>
+ <p class="muted">Le chrono est arrêté. Le finisher s’ajoute à ta séance.</p>
+ ${b?`<section class="workblock"><div class="bar"><h2>${esc(b.title)}</h2><b>+${b.mins} min</b></div><p>${esc(details(b))}</p>${stimulusUI(b)}
+ ${b.moves.map((m,j)=>moveRow(b,timer.i,m,j,false,false)).join('')}</section>
+ ${btn('v-launch',I('play',17)+'Lancer le finisher','primary gap')}${btn('v-fin','Changer de finisher','secondary gap')}`:finForm(null,true)}
+ ${btn('v-skip','Passer au bilan sans finisher','outline gap')}</main>`;window.scrollTo(0,0)
 }
 function endTraining(partial){
- if(partial)markBlock(Math.floor(elapsed()));
+ if(partial&&!timer.waiting)markBlock(Math.floor(elapsed()));
  draft.partial=partial;draft.date=timer.stamp;stopTime();db.active={review:true,draft};save();go('finish',{},true)
 }
-function setsUI(j){
- const b=plan().blocks.find(b=>b.kind==='s'),m=b.moves[j],e=E(m.id),log=draft.sets[m.id];
- if(timer)pauseTime();
+
+function setsUI(i,j){
+ const b=plan().blocks[i],m=b.moves[j],e=E(m.id),log=draft.perBlock?.[b.uid]?.[m.id];
  const count=log?.rows?.length||(b.method==='EMOM force'?Math.ceil((b.mins-j)/b.moves.length):b.rounds);
  show('Mes séries',`<div class="panel"><b>${e.name}</b><small>${details(b)} · ${reps(m)}</small></div>
- <form id="sets" data-j="${j}"><div class="logrow tiny"><b>N°</b><b>${e.db?'Kg par haltère':'Matériel'}</b><b>${e.sec?'Secondes':'Reps'}</b>${I('check',17)}</div>
+ <form id="sets" data-i="${i}" data-j="${j}"><div class="logrow tiny"><b>N°</b><b>${e.db?'Kg par haltère':'Matériel'}</b><b>${e.sec?'Secondes':'Reps'}</b>${I('check',17)}</div>
  <div id="setrows">${Array.from({length:count},(_,r)=>setRow(b,m,r,log?.rows?.[r])).join('')}</div>
  <small>${e.one?'Saisie par côté. ':''}Décoche les séries non réalisées.${e.db?' Jusqu’à 10 kg ou 12,5 / 15 / 17,5 / 20 / 25 kg.':''}</small>
- ${btn('extraSet:'+j,I('add',19)+'Ajouter une série','plain')}
+ ${btn('extraSet:'+i+':'+j,I('add',19)+'Ajouter une série','plain')}
  <b>Répétitions en réserve</b><small>Sur la dernière série, si applicable</small>${seg('rir',['0','1','2','3','4+'],log?.rir??-1)}
  ${submit('Enregistrer','check')}</form>`)
 }
@@ -140,7 +196,7 @@ function setRow(b,m,r,v){
  return `<div class="logrow"><strong>${r+1}</strong>${e.db?`<input type="number" step="any" min="0.1" max="25" inputmode="decimal" name="kg" value="${v?.kg||m.kg||''}" placeholder="kg" aria-label="Charge ${r+1}">`:`<small>${e.eq.includes('K')?'20 kg':'—'}</small>`}<input type="number" min="1" max="600" name="reps" value="${v?.reps||Math.max(1,m.n-(b.method==='Pyramide'?r:0))}" aria-label="Répétitions ${r+1}"><input type="checkbox" checked name="done" aria-label="Série ${r+1} terminée"></div>`
 }
 function storeSets(form,fd){
- const b=plan().blocks.find(b=>b.kind==='s'),m=b.moves[form.dataset.j],rows=[];
+ const b=plan().blocks[form.dataset.i],m=b.moves[form.dataset.j],rows=[];
  for(const r of form.querySelectorAll('#setrows .logrow')){
   if(!r.querySelector('[name=done]').checked)continue;
   const kg=Number(r.querySelector('[name=kg]')?.value)||null,reps=Number(r.querySelector('[name=reps]').value);
@@ -148,22 +204,25 @@ function storeSets(form,fd){
   if(!reps)throw Error('Indique les répétitions ou la durée.');
   rows.push({kg,reps})
  }
- draft.sets[m.id]={rows,rir:fd.has('rir')?+fd.get('rir'):null,complete:rows.length>=b.rounds};
- closeModal();if(timer){persistTimer();tick(true);toast('Séries enregistrées. Chrono en pause.')}else{db.active.draft=draft;save();renderFinish()}
+ draft.perBlock[b.uid]??={};draft.perBlock[b.uid][m.id]={rows,rir:fd.has('rir')?+fd.get('rir'):null,complete:rows.length>=b.rounds};
+ const all=Object.values(draft.perBlock).map(x=>x[m.id]).filter(x=>x?.rows.length);
+ draft.sets[m.id]={...all.at(-1),rows:all.flatMap(x=>x.rows)};
+ closeModal();if(timer){persistTimer();drawTimer();toast('Séries enregistrées.')}else{db.active.draft=draft;save();renderFinish()}
 }
 function renderFinish(){
- const b=plan().blocks.find(b=>b.kind==='s'),w=plan().blocks.find(b=>b.kind==='m'),done=draft.log.reduce((n,x)=>n+x.seconds,0);
- shell(`<div class="panel"><b>${esc(plan().title)}</b><p>${mm(done)} d’effort et de récupération ${w&&draft.wodTime!=null?' · WOD '+mm(draft.wodTime):''}</p></div>
- ${b?'<h2>Mes séries</h2>'+b.moves.map((m,j)=>linkRow('sets:'+j,E(m.id).name,draft.sets[m.id]?.rows?.length?draft.sets[m.id].rows.length+' série(s) enregistrée(s)':'Saisir les résultats')).join(''):''}
- <form id="finish" class="stack gap">${sel('status',{full:'Terminée',part:'Partiellement réalisée'},draft.partial?'part':'full','Séance')}
+ const bs=plan().blocks.filter(resistance),w=plan().blocks.findLast(b=>b.kind==='m'),done=draft.log.reduce((n,x)=>n+x.seconds,0);
+ shell(`<div class="panel"><b>${esc(plan().title)}</b><p>${mm(done)} d’effort et de récupération ${w&&draft.wodTime!=null?' · WOD '+mm(draft.wodTime):''}</p>
+ ${draft.log.map(x=>[plan().blocks[x.i],x]).filter(([b])=>b.kind!=='t').map(([b,x])=>`<div class="summaryLine"><span>${esc(blockName(b))}${b.kind==='m'&&x.rounds?' · '+x.rounds+' tours':''}</span><b class="num">${mm(x.seconds)}</b></div>`).join('')}</div>
+ ${bs.map(b=>'<h2>'+esc(b.title)+' · séries</h2>'+b.moves.map((m,j)=>{const n=draft.perBlock?.[b.uid]?.[m.id]?.rows?.length;return linkRow('sets:'+plan().blocks.indexOf(b)+':'+j,E(m.id).name,n?n+' série(s) enregistrée(s)':'Saisir les résultats')}).join('')).join('')}
+  <form id="finish" class="stack gap">${sel('status',{full:'Terminée',part:'Partiellement réalisée'},draft.partial?'part':'full','Séance')}
  ${w?`<div class="grid">${inp('rounds','Tours complets',draft.rounds,'min="0" max="999"')}${inp('reps','Reps en plus',draft.reps||0,'min="0" max="9999"')}</div>`:''}
  ${effort(draft.rpe||7)}<label>Notes<textarea name="notes" maxlength="1600" placeholder="Sensations, adaptations…">${esc(draft.notes)}</textarea></label>
  ${submit('Enregistrer la séance','check')}${btn('abandon','Quitter sans enregistrer','plain')}</form>`,'Bilan de séance')
 }
 function finishHome(fd){
  const p=plan(),parts=draft.log.reduce((n,x)=>n+x.seconds,0),used=uniq([...draft.used,...Object.keys(draft.sets).filter(i=>draft.sets[i].rows.length).map(Number)]);
- const groups=uniq([...used.flatMap(i=>involved(E(i))),...(draft.log.some(x=>x.seconds&&p.blocks[x.i].kind==='r')?['qu','ca','en']:[])]);
- const h={id:Date.now(),date:draft.date,title:p.title,partial:fd.get('status')==='part',seconds:parts,min:Math.ceil(parts/60),plan:clone(p),used,groups,sets:draft.sets,rounds:+fd.get('rounds'),reps:+fd.get('reps'),rpe:+fd.get('rpe'),notes:fd.get('notes'),wodTime:draft.wodTime};
+ const groups=uniq([...used.flatMap(i=>involved(E(i))),...(draft.log.some(x=>x.seconds&&(p.blocks[x.i].kind==='r'||p.blocks[x.i].type==='run'))?['qu','ca','en']:[])]);
+ const h={id:Date.now(),date:draft.date,title:p.title,partial:fd.get('status')==='part',seconds:parts,min:Math.ceil(parts/60),plan:clone(p),used,groups,sets:draft.sets,perBlock:draft.perBlock,log:draft.log,rounds:+fd.get('rounds'),reps:+fd.get('reps'),rpe:+fd.get('rpe'),notes:fd.get('notes'),wodTime:draft.wodTime};
  delete db.active;draft={};record(h)
 }
 

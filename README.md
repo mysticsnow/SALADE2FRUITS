@@ -1,25 +1,35 @@
-# SALADE2FRUITS
+# SALADE2FRUITS · V2.0
 
-Application web personnelle d’entraînement à domicile, en français. HTML, CSS et JavaScript sans dépendance de construction, sans compte dans l’application et sans clé API.
+L’interface est en français. Les mouvements et les stimuli sont en anglais.
 
-## Installer
+## Mise à jour depuis la V1
 
-- Pour GitHub Pages, placez les fichiers décompressés à la racine de la branche main. Dans Settings → Pages, choisissez Deploy from a branch, main et /(root). La page doit être servie en HTTPS pour le mode hors connexion.
-- Pour un essai local, ouvrez index.html. Pour les fonctions d’installation et de cache, lancez par exemple « python3 -m http.server 8000 » dans ce dossier puis ouvrez http://localhost:8000/.
-- Pour installer sur téléphone, ouvrez le site en ligne et utilisez le menu du navigateur pour l’ajouter à l’écran d’accueil. Laissez le premier chargement se terminer. Les vidéos YouTube restent externes.
+Ouvre l’adresse habituelle sur le même appareil, dans le navigateur ou l’application installée où tu avais enregistré tes séances. Au premier lancement, la V2 récupère les résultats, le matériel, les préférences et les favoris disponibles localement. Un message sur l’accueil indique le nombre de séances récupérées. Vérifie les séances dans Activité. La suggestion du jour est renouvelée. Une séance commencée peut être reprise dans sa structure initiale.
 
-## Utilisation
+La V1 reste disponible sous forme de sauvegarde locale dans Profil → Exporter la copie V1. Les adresses de sites différentes conservent chacune leur propre historique. Pour changer de site, exporte tes données avant de les restaurer sur l’autre site. L’import remplace le profil et l’historique de destination.
 
-Le profil initial contient le matériel disponible. Vérifiez le prénom, les options et l’espace disponible dans Profil. Cochez « Mur dégagé » uniquement si vous disposez d’un appui adapté. La corde est activée séance par séance.
+## Essayer la séance
 
-Le réglage de durée inclut les pauses programmées et les transitions. Les temps de récupération hors séance, les pauses manuelles du chronomètre et la course explicitement ajoutée en supplément sont exclus. L’échauffement et le retour au calme ont leur propre chrono. Un objectif de distance de course se réalise dans le temps imparti, sans mesure GPS.
+Utilise le site depuis ton navigateur ou son raccourci installé.
 
-Dans le détail d’une séance, le crayon ajuste un mouvement et sa charge, le cadenas protège le bloc lors d’une régénération et le cœur enregistre la séance. Utilisez le bouton de bloc suivant pour terminer un For Time. Enregistrez les charges par haltère et les répétitions réellement effectuées. Si une série manque, décochez-la. Saisir une série pendant le chrono le met en pause. Les séances extérieures sont dans Activité. Vérifiez les zones proposées à partir des mots du WOD.
+1. Choisis « Personnaliser » pour régler le temps, le bloc de force et les contraintes du jour. Une séance automatique ou hybride inclut force, metcon et renfo. Les séances spécialisées restent disponibles sur demande.
+2. La durée inclut les transitions. La course se fait avant ou après, et peut être incluse ou ajoutée. L’échauffement, le retour au calme et le finisher sont en supplément.
+3. Depuis la séance, utilise le crayon pour modifier un mouvement, la charge par haltère, les répétitions, le tempo ou une note. Le bouton « Bloc » donne accès aux séries, au repos et aux autres réglages du bloc. Les intervalles chronométrés suivent la durée de leur format.
+4. Si tu ajoutes ou retires un bloc, le bas de la page propose de rééquilibrer le temps des blocs disponibles ou de garder la nouvelle durée. Les blocs passés, en cours ou verrouillés gardent leur durée lors d’un rééquilibrage.
+5. Le chrono reste visible pendant le défilement. Touche « Bloc en cours » pour revenir à l’effort en cours. Les modifications et la saisie des séries laissent le chrono tourner. Utilise « Pause » pour arrêter le décompte. Valide les changements avant la fin du bloc concerné.
+6. Si tu as déjà choisi un finisher, tu peux le lancer, le changer ou passer directement au bilan. Sinon, tu peux encore en choisir un à ce moment-là. L’attente sur cet écran ne compte pas dans le temps d’entraînement.
+7. Le bilan permet de corriger les performances, le ressenti et les notes avant l’enregistrement.
 
-Le moteur favorise des mouvements repères en renforcement. Il module la priorité selon l’historique récent, la difficulté et les exclusions. Les six semaines constituent une période de bilan. Les indications de charge et de sollicitation sont des estimations. Adaptez les mouvements et le volume à votre maîtrise, à votre espace et à votre état du jour.
+## Réglages et données
 
-## Confidentialité et sauvegarde
+Les haltères sont réglables jusqu’à 10 kg, puis disponibles par paires de 12,5, 15, 17,5, 20 et 25 kg. Le profil propose aussi le banc, les élastiques, la kettlebell de 20 kg et la box de 24 pouces. Dans « Profil », active le mur et l’espace au sol s’ils sont disponibles. La corde s’active au cas par cas.
 
-Le navigateur conserve les résultats dans son stockage local, séparément par appareil, profil et adresse d’hébergement. Le code publié contient les paramètres par défaut. Aucune séance n’est envoyée par l’application vers un serveur. Les liens de démonstration ouvrent des pages YouTube externes. Utilisez Profil → Exporter une sauvegarde après avoir terminé vos séances. Pour changer de site ou d’appareil, importez votre propre fichier JSON via Restaurer une sauvegarde. L’import remplace le profil et l’historique. Gardez les sauvegardes hors du dépôt public.
+Les données sont conservées dans le navigateur, séparément par appareil, profil et adresse. Aucune séance n’est envoyée par l’application vers un serveur. Les démonstrations vidéo disponibles ouvrent YouTube. Les navigateurs peuvent suspendre les signaux sonores en arrière-plan.
+
+Les séances enregistrées en V1 conservent leur structure d’origine. Conserve les sauvegardes JSON hors de tout dépôt public.
+
+## Fichiers
+
+Cette version utilise HTML, CSS et JavaScript sans étape de compilation. Pour un hébergement ultérieur, conserve les fichiers à la racine du dossier et sers-les en HTTPS pour l’installation et la mise en cache. Ce dossier ne contient ni sauvegarde personnelle ni mécanisme d’authentification.
 
 La police Inter est fournie sous licence SIL Open Font License, reproduite dans OFL.txt.

@@ -188,6 +188,18 @@ en D* m 6 Dumbbell Push Jerk
 en d* m 8 Alternating Dumbbell Hang Clean
 en - m 10 Squat to Knee Raise
 en - m 25s Fast March
+ba - f 45s Cat-Cow
+sh - f 45s Shoulder Circles
+gl - f 45s 90/90 Hip Switch
+ba - f 45s Open Book
+qu - f 45s Standing Quad Stretch
+gl - f 45s Seated Figure Four Stretch
+ba - f 45s Child’s Pose
+sh - f 45s Cross-body Shoulder Stretch
+co - f 45s Diaphragmatic Breathing
+en - f 45s Easy March
+ha - f 45s Seated Hamstring Stretch
+ca - f 45s Ankle Circles
 `.trim();
 const list=raw.split('\n').map((line,i)=>{
  const [g,k,use,n,...words]=line.split(' '),eq=k.replace(/[^A-Zd]/g,'');
