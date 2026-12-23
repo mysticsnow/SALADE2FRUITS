@@ -1,12 +1,41 @@
-# SALADE2FRUITS · V2.0
+# SALADE2FRUITS · V4.1
 
 L’interface est en français. Les mouvements et les stimuli sont en anglais.
 
-## Mise à jour depuis la V1
+## Retrouver ses séances
 
-Ouvre l’adresse habituelle sur le même appareil, dans le navigateur ou l’application installée où tu avais enregistré tes séances. Au premier lancement, la V2 récupère les résultats, le matériel, les préférences et les favoris disponibles localement. Un message sur l’accueil indique le nombre de séances récupérées. Vérifie les séances dans Activité. La suggestion du jour est renouvelée. Une séance commencée peut être reprise dans sa structure initiale.
+Au premier démarrage, la V4.1 reprend le profil, l’historique, les favoris et les séances en cours de la V2 ou, à défaut, de la V1. La copie d’origine reste disponible dans le même navigateur à la même adresse. Les données de la version d’essai restent séparées.
 
-La V1 reste disponible sous forme de sauvegarde locale dans Profil → Exporter la copie V1. Les adresses de sites différentes conservent chacune leur propre historique. Pour changer de site, exporte tes données avant de les restaurer sur l’autre site. L’import remplace le profil et l’historique de destination.
+Pour changer de site ou d’appareil, choisis « Profil » puis « Exporter une sauvegarde » sur l’appareil d’origine. Sur le nouvel appareil, ouvre « Profil » puis « Restaurer une sauvegarde ». L’import remplace le profil et l’historique après confirmation. Évite de partager le fichier JSON.
+
+## Correctifs 4.1
+
+Le compteur conserve les numéros de séries lorsque certaines cases sont décochées. Le bilan ne demande que les blocs commencés. En EMOM, E2MOM ou E3MOM, une mesure de repos isolée ne donne pas ton score. Le nombre de tours reste facultatif et modifiable. Seule une mesure à chaque départ le préremplit.
+
+La reprise d’un ancien format tronqué conserve le temps total et reporte la fraction de tour en récupération. Les résultats d’origine ne changent pas. Une restauration est bloquée pendant une séance suspendue ou en attente de bilan.
+
+## Planifier sa progression
+
+Dans « Programme », sélectionne une semaine pour consulter son contenu. L’aperçu laisse la séance du jour intacte. « Début du cycle » permet de choisir le lundi de référence. Sans date personnalisée, la première séance maison terminée sert de repère. Une nouvelle semaine commence le lundi et le cycle reprend après six semaines.
+
+1. Calibration des charges et des temps.
+2. Volume supplémentaire si le dernier effort le permet.
+3. Palier de charge suivant quand il est disponible et adapté au dernier résultat.
+4. Intensification avec des cibles plus exigeantes.
+5. Consolidation et possibilité de refaire un entraînement de référence depuis « Activité ».
+6. Décharge avec moins de travail et davantage de récupération.
+
+La cible varie selon l’objectif hebdomadaire de trois ou quatre séances, la semaine, l’énergie et les efforts récents. Les séances partielles et en box ne comptent pas dans le nombre de séances maison terminées. « Box demain » limite la cible à 7/10 et réduit le volume proposé.
+
+## Ajuster la séance
+
+- En force classique, priorité aux mouvements polyarticulaires. Les exercices d’isolation sont surtout proposés en renforcement. Une séance centrée sur les bras ou le tronc reste possible.
+- Avant de commencer, « Variante » propose un tempo, une pause, une répétition et demie ou une version unilatérale selon l’exercice et l’équipement. La charge d’une nouvelle variante est libre.
+- La sélection du stimulus dans « Personnaliser » guide le choix des mouvements et du format automatique. Un format explicitement choisi dans les options avancées reste prioritaire.
+- La fiche du metcon contient les repères estimés et « Stratégie et variantes ». Les consignes pour un effort chronométré respectent la durée initiale. Les temps de travail et les temps de repos réels peuvent varier.
+- Pendant la force, « Ajuster · RIR » concerne les répétitions qu’il serait encore possible de faire. Enregistre aussi les séries effectivement réalisées et les charges pour les séances futures.
+- En EMOM, E2MOM et E3MOM, utilise « Tour terminé » dès la fin de chaque effort. Le bouton indique le repos disponible, sans interrompre le chrono. Après trois mesures consécutives du même côté de la cible (au minimum un passage par mouvement pour un EMOM), le coach peut proposer un réglage si l’écart est suffisant et qu’il reste un tour. Les modifications nécessitent un choix de ta part. Tu peux conserver le volume ou le personnaliser.
+- Le bilan permet de renseigner la difficulté et le repos moyen. Dans « Activité », « Renseigner mon ressenti » complète les données. « Adapter cette séance » crée une nouvelle proposition. « Refaire à l’identique » réutilise la prescription enregistrée. Les éventuels changements intervenus au cours du bloc figurent dans son compte rendu.
 
 ## Essayer la séance
 

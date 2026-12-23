@@ -2,8 +2,8 @@ const formats=['Auto','EMOM','AMRAP','For Time','Intervals','Tabata','Chipper','
 const methods={'Auto':'','Superset':'Enchaîne les mouvements, puis récupère.','Séries classiques':'Termine les séries d’un mouvement avant de passer au suivant.','Tempo':'Descente contrôlée en 3 secondes.','Circuit':'Enchaîne les mouvements à allure régulière.','Pyramide':'Retire une répétition à chaque série. Ajuste la charge si nécessaire.','Drop set':'Dernière série uniquement, baisse la charge et ajoute 4 à 6 reps propres.','Rest-pause':'Dernière série, repose-toi 20 s puis ajoute 2 ou 3 reps si tu as de la marge.','EMOM force':'Une série par minute en alternance. Récupère le temps restant.','Superset ciblé':'Deux mouvements pour le même groupe avant le repos.'};
 const themes={upper:['Upper Body',['ch','ba','sh','tr','bi']],lower:['Lower Body',['qu','ha','gl','ca']],full:['Full Body',['gl','sh','ba','qu','ch','co']],core:['Core',['co']],arms:['Arms',['bi','tr','sh']]};
 const modes={auto:'Automatique',mix:'Hybride équilibré',muscle:'Musculation seule',strength:'Force seule',wod:'WOD seul',cardio:'Cardio & endurance'};
-const defaults=()=>({mins:35,focus:'auto',mode:'auto',target:'auto',level:1,energy:1,format:'Auto',method:'Auto',rest:75,run:'off',runMin:8,meters:0,extra:false,rope:false,noJump:false,technical:true,off:[],sore:[],quiet:false});
-const init=()=>({name:'Mathieu',goal:3,gear:Object.keys(gear).filter(k=>!['W','F'].includes(k)),except:[],liked:[],rare:[],saved:[],history:[],sound:true,config:defaults(),plan:null});
+const defaults=()=>({mins:35,boxSoon:false,intent:'auto',intensity:'auto',focus:'auto',mode:'auto',target:'auto',level:1,energy:1,format:'Auto',method:'Auto',rest:75,run:'off',runMin:8,meters:0,extra:false,rope:false,noJump:false,technical:true,off:[],sore:[],quiet:false});
+const init=()=>({name:'Athlète',goal:3,gear:Object.keys(gear).filter(k=>!['W','F'].includes(k)),except:[],liked:[],rare:[],saved:[],history:[],sound:true,config:defaults(),plan:null});
 const uniq=a=>[...new Set(a)],cap=(a,l,h)=>Math.max(l,Math.min(h,a)),pick=a=>a[Math.floor(Math.random()*a.length)],clone=x=>JSON.parse(JSON.stringify(x));
 const day=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const plus=(n,s=day())=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return day(d)};
@@ -16,6 +16,8 @@ function enabled(e,c){
 function involved(e){
  const a=[e.g],n=e.name;
  if(/Push-up|Bench Press|Floor Press|Thruster|Push Press|Devil Press|Burpee/.test(n))a.push('tr','sh');
+ if(/Clean|Snatch|Jerk|Devil Press/.test(n))a.push('gl','qu','sh','ha');
+ if(/Squat Thrust|Box Jump/.test(n))a.push('qu','ca');
  if(/Row|Curl/.test(n))a.push('bi');
  if(/Squat|Jump|Lunge|Step-|Swing|Deadlift|Thruster|Burpee|Snatch|Clean/.test(n))a.push('gl','qu');
  if(/Swing|Deadlift/.test(n))a.push('ha');
@@ -70,7 +72,7 @@ function selectMoves(kind,gs,count,c,used,reroll,preferred=[]){
    !(c.mode==='cardio'&&(e.db||e.eq.includes('K')))&&!(c.method==='Drop set'&&st&&!e.db));
  for(let j=0;j<count;j++){
   const g=gs[j%gs.length], pool=avail.filter(e=>!used.has(e.id)&&!(out.some(m=>E(m.id).tech)&&e.tech)&&(!st||gs.length!==1||e.g===g)&&!(c.mode==='cardio'&&e.eq.includes('K'))&&!(out.some(m=>E(m.id).eq.includes('R'))&&e.eq.includes('R')));
-  const score=e=>(e.g===g?90:gs.includes(e.g)?8:0)+(preferred[j]===e.id&&!db.rare.includes(e.id)?200:0)
+  const score=e=>(st?prioritize(e,c,gs,out,reroll):cardioPriority(e,c,out))+(e.g===g?90:gs.includes(e.g)?8:0)+(preferred[j]===e.id&&!db.rare.includes(e.id)?200:0)
    +(st&&c.mode==='strength'&&[0,1,2,3,4,5,8,9,13,16,21,23,25,26,27,30,41,46,50,51,52,56,67,71,75,76,77,79,103,104,105,115,118,119,135].includes(e.id)?31:0)
    +(st&&!reroll?(e.id<=7?48:0)+(hist.includes(e.id)?8:0):0)
    -(hist.includes(e.id)&&!st?25:0)+(db.liked.includes(e.id)?14:0)-(db.rare.includes(e.id)?55:0)
@@ -112,14 +114,7 @@ function strength(kind,mins,ctx){
  const {c,used,reroll,g,target}=ctx,accessory=kind==='a',power=!accessory&&c.mode!=='muscle';
  const {complex,skill}=focusOptions(c,used);
  let focus=power?(c.focus||'auto'):'basic';
- if(focus==='auto'){
-  const opts=['basic','basic'];
-  if(c.method==='Auto'&&c.technical&&c.energy>0){
-   if(complex.length&&['full','lower'].includes(target))opts.push('complex');
-   if(skill.length&&['upper','full','core'].includes(target))opts.push('skill');
-  }
-  focus=db.history.length||reroll?pick(opts):'basic'
- }
+ if(focus==='auto')focus='basic';
  let method=!accessory&&c.method!=='Auto'?c.method:power?'Séries classiques':mins>=5?'Superset':'Circuit';
  let moves,rest=c.rest,rounds;
  if(focus==='complex'||focus==='skill'){
@@ -131,7 +126,7 @@ function strength(kind,mins,ctx){
   method=focus==='complex'?'Complexe haltères':'Skill';
  }else{
   const cnt=power?(mins<10?1:mins<24?2:mins<40?3:4):(mins<4?1:mins<11?2:mins<20?3:4);
-  const local={...c,method,mode:power?'strength':'muscle'};
+  const local={...c,method,role:kind,zone:target,mode:power?'strength':'muscle'};
   let gs=g.slice();
   if(accessory)gs=gs.filter(x=>!ctx.worked?.includes(x)).concat(gs.filter(x=>ctx.worked?.includes(x)));
   if(target==='full'&&cnt>=2){
@@ -141,6 +136,7 @@ function strength(kind,mins,ctx){
   }
   if(!gs.length)throw Error('Choisis une autre dominante musculaire.');
   moves=selectMoves('s',method==='Superset ciblé'?[gs[0]]:gs,cnt,local,used,reroll||accessory);
+  moves.forEach(m=>scaleLift(m,kind,c));
   if(moves.length===1&&method.startsWith('Superset'))method='Séries classiques';
   if(accessory)rest=Math.min(45,rest);
   if(method==='EMOM force'){
@@ -153,20 +149,23 @@ function strength(kind,mins,ctx){
   rounds=cap(Math.floor((mins*60+rest)/(sec+rest*(method==='Séries classiques'?moves.length:1))),1,mins<15?5:12)
  }
  const note=focus==='complex'?'Enchaîne les mouvements dans l’ordre avec la même paire, puis récupère.':focus==='skill'?'Répète le geste avec contrôle, puis récupère entre les séries.':methods[method];
- return identify({kind,title:accessory?'Renfo':power?'Force':'Musculation',mins,method,focus,rest,rounds,moves,note})
+ const block=identify({kind,title:accessory?'Renfo':power?'Force':'Musculation',mins,method,focus,rest,rounds,moves,note});
+ setPacing(block,c);recoveryDose(block,c);return block
 }
 function metcon(mins,ctx){
  const {c,g,used,reroll,target}=ctx;
  const first=!db.history.length&&!reroll&&c.mode==='auto'&&c.target==='auto'&&c.format==='Auto';
- const fmt=c.format!=='Auto'?c.format:first?'EMOM':pick(mins<8?['AMRAP','EMOM','Intervals']:['EMOM','AMRAP','For Time','Intervals','Ladder ↑','Chipper','E2MOM'].filter(x=>x!==db.history[0]?.plan?.blocks.find(b=>b.kind==='m')?.title));
+ let fmt=chooseFormat(c,mins,first);
+ if(c.format==='Auto'&&ctx.strictTime&&mins%(intervalsInMinutes[fmt]||1))fmt='AMRAP';
  const cnt=fmt==='Death By'?1:fmt==='Chipper'?cap(Math.round(mins/3),3,8):fmt==='E2MOM'?2:fmt==='Buy-in / Buy-out'?5:mins>20&&fmt!=='E3MOM'?4:3;
  const gs=c.mode==='cardio'?['en','en','co','en']:['en',target==='core'?'en':'co',g[2]||g[0],g[1]||'en','gl'];
- const moves=selectMoves('m',gs,cnt,c,used,reroll,first?[157,132,45]:[]);
+ const moves=selectMoves('m',gs,['EMOM','Intervals'].includes(fmt)?Math.min(cnt,mins):fmt==='Tabata'?Math.min(cnt,2*mins):cnt,{...c,zone:target,actualIntent:inferIntent(c,fmt,mins)},used,reroll,first&&c.intent==='auto'?[157,132,45]:[]);
  if(first&&moves[1]?.id===132&&c.energy===1&&c.level===1)moves[1].n=10;
  if(fmt==='Chipper')moves.forEach(m=>m.n*=cap(Math.floor(mins/moves.length),1,E(m.id).tech||E(m.id).impact?2:4));
  if(fmt==='Death By'||fmt.startsWith('Ladder'))moves.forEach(m=>m.n=E(m.id).sec?(fmt==='Ladder ↓'?25:10):fmt==='Ladder ↓'?10:2);
  if(fmt==='Buy-in / Buy-out'&&moves.length<3)throw Error('Choisis au moins trois mouvements disponibles pour ce format.');
- return identify({kind:'m',title:fmt,mins,moves,rounds:Math.max(1,Math.floor(mins/(moves.length*.9))),level:cap(c.energy+c.level-1,0,2)})
+ const block=identify({kind:'m',title:fmt,mins,moves,rounds:Math.max(1,Math.floor(mins/(moves.length*.9))),level:cap(c.energy+c.level-1,0,2)});
+ adaptWithStyle(block,c);return block
 }
 function contextFor(c,target,used=new Set(),reroll=false){
  const f=fatigue();
@@ -174,7 +173,7 @@ function contextFor(c,target,used=new Set(),reroll=false){
  return {c,used,g,target,reroll}
 }
 function propose(config){
- const c={...defaults(),...clone(config)};
+ const c=setDifficulty({...defaults(),...clone(config)});
  if(c.run!=='off'&&!canRun(c))throw Error('La course est incompatible avec les restrictions du jour.');
  const run=c.run==='off'?0:c.runMin,left=c.mins-(c.extra?0:run);
  if(left<10)throw Error('Prévois au moins 10 min hors course ou ajoute la course en supplément.');
@@ -185,15 +184,21 @@ function propose(config){
  const blocks=[],running=identify({kind:'r',title:c.meters?'Run · '+c.meters+' m':'Run',mins:run,moves:[],note:c.meters?'Distance cible, dans la limite du chrono.':'Course à allure libre.'});
  if(c.run==='before')blocks.push(running);
  if(onlyS)blocks.push(strength('s',left,ctx));
- else if(onlyM)blocks.push(metcon(left,ctx));
+ else if(onlyM){
+  const block=metcon(left,ctx),extra=suggestIntervalDuration(block);
+  blocks.push(block);
+  if(extra)blocks.push(identify({kind:'x',mins:extra,title:'Récupération',note:'Ralentis progressivement après les intervalles.',moves:[]}))
+ }
  else{
   const [s,t,m,u,a]=split(left),force=strength('s',s,ctx);
   ctx.worked=force.moves.map(m=>E(m.id).g);
-  blocks.push(force,transition(t),metcon(m,ctx),transition(u),strength('a',a,ctx))
+  const conditioning=metcon(m,ctx),extra=suggestIntervalDuration(conditioning);
+  blocks.push(force,transition(t),conditioning,transition(u),strength('a',a+extra,ctx))
  }
  if(c.run==='after')blocks.push(running);
  const busy=Object.keys(f).filter(k=>f[k]>=1.4&&k!=='en').sort((a,b)=>f[b]-f[a]).slice(0,3).map(k=>groups[k].toLowerCase());
  let reason=c.target!=='auto'?'Dominante choisie pour cette séance.':recent().length?'Priorité ajustée aux zones travaillées ces sept derniers jours, box comprise.':'Première séance du cycle. Tes résultats serviront à ajuster tes prochaines charges.';
+ if(c.boxSoon)reason+=' Volume réduit avant ta séance en box.';
  if(busy.length)reason+=' Zones récemment sollicitées · '+busy.join(', ')+'.';
  return {day:day(),title:onlyM?(c.mode==='cardio'?'Cardio & Engine':blocks.find(b=>b.kind==='m').title):themes[target][0]+(onlyS?'':' & Engine'),target,reason,c,blocks}
 }
@@ -223,6 +228,15 @@ function makeFinisher(p,type,mins,target='auto'){
 }
 
 function details(b){
+ if(b.pairPace&&b.paced)return b.rounds+(b.rounds===1?' tour':' tours')+' · départ toutes les '+(b.mins%b.rounds?Math.round(b.mins*60/b.rounds)+' s':b.mins/b.rounds+' min');
+ if(b.paced){
+  const span=b.mins*60/(b.rounds*b.moves.length);
+  return b.rounds+(b.rounds===1?' série':' séries')+' par mouvement · départ toutes les '+(Number.isInteger(span)?'':'≈ ')+Math.round(span)+' s'
+ }
+ if(intervalLength(b)&&b.goalWork){
+  const len=intervalLength(b);
+  return b.rounds+' intervalles de '+len/60+' min · '+(len===60?'un mouvement par minute en alternance.':'tous les mouvements à chaque départ.')
+ }
  if(resistance(b)){
   if(b.method==='EMOM force')return 'Une série par minute, en alternant les mouvements.';
   const count=b.rounds+(b.rounds>1?' séries':' série');
@@ -235,12 +249,17 @@ function details(b){
 function phase(b,t,rounds=0){
  const left=b.mins*60-t;
  let span=b.mins*60,idx=0,labels=details(b),pause=false,sec=left,all=true,delta=0;
+ if(b.paced){
+  const x=strengthAt(b,t);
+  return {sec:x.sec,all:!!b.pairPace,idx:x.idx,pause:false,labels:'Série '+x.round+' / '+b.rounds,delta:0,left}
+ }
  const name=b.kind==='f'&&b.moves.length?'Intervals':resistance(b)&&b.method==='EMOM force'?'EMOM':b.title;
  if(['EMOM','Death By','Intervals','E2MOM','E3MOM','Tabata'].includes(name)){
   span=name==='Tabata'?30:name==='E2MOM'?120:name==='E3MOM'?180:60;
   const r=Math.floor(t/span);
   sec=span-t%span;
   labels='Minute '+(Math.floor(t/60)+1)+' / '+b.mins;
+  if(intervalLength(b)&&b.goalWork)labels='Tour '+(r+1)+' / '+b.rounds;
   all=span>=120;idx=all?0:r%Math.max(1,b.moves.length);
   if(name==='Death By')delta=r;
   if(name==='Tabata'||name==='Intervals'){
@@ -256,6 +275,10 @@ function phase(b,t,rounds=0){
 }
 
 function stimulus(b,c){
+ if(b.kind==='m'&&intentions[b.intent])return metconStimulus(b);
+ if(b.pairPace&&b.paced)return 'Complete the sequence at each start. Leave about '+rirGoal(c)+(rirGoal(c)===1?' rep':' reps')+' in reserve and recover until the next round.';
+ if(b.paced)return 'Build strength with consistent sets. Start on each signal, keep about '+rirGoal(c)+(rirGoal(c)===1?' rep':' reps')+' in reserve and use the remaining time to recover.';
+ if(intervalLength(b)&&b.goalWork)return 'Aim for about '+b.goalWork+' seconds of work and '+(intervalLength(b)-b.goalWork)+' seconds of rest. Keep the same pace across all intervals. Record your actual rest to adjust the next session.';
  const pace=['easy','steady','hard but repeatable'][cap((c.energy??1)+(c.level??1)-1,0,2)];
  if(b.kind==='s'&&b.focus==='complex')return 'Build power and coordination. Use one pair you can move smoothly through the whole sequence. Aim for the same speed on the last round as on the first.';
  if(b.kind==='s'&&b.focus==='skill')return 'Practice body control. Keep each attempt short, reset between sets and finish while you can still hold the same position.';
@@ -266,7 +289,7 @@ function stimulus(b,c){
   const names=uniq(b.moves.map(m=>area[E(m.id).g]).filter(Boolean));
   const target=names.length?' in your '+new Intl.ListFormat('en').format(names):'';
   if(b.moves.every(m=>E(m.id).sec))return 'Build stability'+target+'. Keep breathing steadily and hold the same position until the end of each interval.';
-  return 'Build muscular endurance'+target+'. Control the lowering phase. Finish each set with one or two good reps left.'
+  return 'Build muscular endurance'+target+'. Control the lowering phase. Finish each set with '+(c.rpeGoal?rirGoal(c):2)+' good '+(c.rpeGoal===9?'rep':'reps')+' left.';
  }
  if(b.kind==='r'||b.type==='run')return 'Build aerobic endurance. Settle into a conversational pace and keep your stride relaxed through the final minute.';
  if(b.kind==='f')return ({

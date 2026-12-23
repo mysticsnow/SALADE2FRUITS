@@ -24,9 +24,17 @@ function warn(t){
 }
 function handle(a){
  let [key,v,j,k]=a.split(':'),i=+v,p=plan(),b=p?.blocks[i];
+ if(key.startsWith('plan-'))return coachAction(key,i,+j,k);
  if(key.startsWith('v-'))return vAction(key,i,+j,+k);
  switch(key){
   case 'go':return go(v);
+  case 'markInterval':markInterval();break;
+  case 'template':if(!db.active){db.plan=referencePlan();save();go('plan')}break;
+  case 'feedback':editResponses(i);break;
+  case 'recalibrate':{
+   if(db.active)throw Error('Termine d’abord la séance en cours.');
+   db.plan=calibratedRepeat(db.history.find(h=>h.id===i).plan);save();go('plan');break
+  }
   case 'back':if(history.state?.page&&history.length>1&&screen!=='finish')history.back();else go('home',{},true);break;
   case 'close':closeModal();break;
   case 'more':case 'less':{const f=$('#setup');f.elements.slide.value=f.elements.mins.value=cap(+f.elements.mins.value+(key==='more'?5:-5),10,120);break}
@@ -49,7 +57,7 @@ function handle(a){
   case 'later':persistTimer();stopTime();go('home',{},true);break;
   case 'partial':closeModal();endTraining(true);break;
   case 'abandon':show('Abandonner la séance ?',`<p>Les résultats de cette séance ne seront pas enregistrés.</p>${btn('discard','Abandonner','danger gap')}${btn('close','Annuler','plain gap')}`);break;
-  case 'discard':stopTime();delete db.active;save();go('home',{},true);break;
+  case 'discard':stopTime();draft={};coaching=null;delete db.active;save();go('home',{},true);break;
   case 'rest':timer.restUntil=timer.restUntil>elapsed()?0:Math.floor(elapsed())+nowBlock().rest;tick(true);break;
   case 'next':if(countdown){countdown=0;timer.since=Date.now()}advance(false);break;
   case 'round+':case 'round-':draft.rounds=Math.max(0,draft.rounds+(key==='round+'?1:-1));persistTimer();tick(true);break;
@@ -73,11 +81,15 @@ function handle(a){
    if(j!=='standard')db[j].push(i);
    invalidate();closeModal();filterLib();break;
   case 'backup':backup();break;
-  case 'backupV1':backup(true);break;
+  case 'backupLegacy':backup(true);break;
   case 'dismissMigration':migration.count=0;migration.first=false;$('.transfer')?.remove();break;
-  case 'restore':$('#import').click();break;
+  case 'restore':{
+   if(db.active)return toast('Reprends ou termine ta séance avant une restauration.');
+   const input=$('#import');input.value='';input.click();break
+  }
   case 'confirmImport':if(imported){
-   imported.legacyIds=db.legacyIds||[];
+   if(db.active)throw Error('La séance en cours a été conservée. Termine-la avant de restaurer une sauvegarde.');
+   imported.legacyIds=db.legacyIds||[];delete imported.reference;delete imported.startedPreview;
    if(readBlocked)throw Error('Le stockage est inaccessible. La restauration n’a pas été effectuée.');
    saveLocalState(localStorage,imported);
    db=imported;imported=null;migration.count=0;migration.first=false;localOK=true;go('home',{},true)
@@ -99,7 +111,7 @@ document.addEventListener('input',e=>{
  if(t.id==='findLib')filterLib();
  if(t.name==='moves')updateBox(t);
  if(t.name==='groups')t.dataset.manual='1';
- if(f?.id==='finish'){const fd=new FormData(f);Object.assign(draft,{notes:fd.get('notes'),partial:fd.get('status')==='part',rounds:+fd.get('rounds'),reps:+fd.get('reps'),rpe:+fd.get('rpe')});save()}
+ if(f?.id==='finish'){const fd=new FormData(f);Object.assign(draft,{feedback:extractFeedback(fd,plan()),notes:fd.get('notes'),partial:fd.get('status')==='part',rounds:roundScore(fd),reps:+fd.get('reps'),rpe:+fd.get('rpe')});save()}
 });
 document.addEventListener('change',e=>{
  const t=e.target;
@@ -116,10 +128,16 @@ document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,fd=new FormData(f);
  try{
   switch(f.id){
+   case 'cycleDate':planDate(fd);break;
+   case 'coachEdit':acceptOffer(fd);break;
    case 'setup':readConfig(fd);break;
    case 'box':storeBox(fd);break;
    case 'sets':storeSets(f,fd);break;
    case 'finish':finishHome(fd);break;
+   case 'oldFeedback':{
+    const h=db.history.find(x=>x.id===+f.dataset.id);
+    h.feedback=extractFeedback(fd,h.plan);save();sessionInfo(h.id);break
+   }
    case 'profile':{
     if(!fd.get('name').trim())throw Error('Indique un prénom.');
     db.name=fd.get('name').trim();db.goal=+fd.get('goal');db.gear=fd.getAll('gear');invalidate();closeModal();render();break}

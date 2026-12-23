@@ -42,10 +42,10 @@ function save(){
 }
 function transferNotice(){
  if(!migration||!localOK)return '';
- if(migration.unreadable)return '<p class="wrong">Impossible de lire la copie V1. Tes données V2 restent accessibles.</p>';
+ if(migration.unreadable)return '<p class="wrong">Impossible de lire la copie antérieure. Tes données V4.1 restent accessibles.</p>';
  if(!migration.count&&!migration.first)return '';
  const n=migration.count;
- const status=n?(n===1?'1 séance récupérée':n+' séances récupérées')+' depuis la V1.':'Profil V1 récupéré.';
+ const status=n?(n===1?'1 séance récupérée':n+' séances récupérées')+' depuis la '+migration.source+'.':'Profil '+migration.source+' récupéré.';
  return `<div class="info transfer" role="status"><div class="grow"><b>${status}</b><small>La copie d’origine reste dans ce navigateur.</small></div>${icon('dismissMigration','close','Fermer le message')}</div>`
 }
 function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',3700)}
@@ -61,7 +61,8 @@ function newPlan(c=db.config,old=null,part=''){
  const p=propose(c,old,part);db.plan=p;save();return p
 }
 function todayPlan(){
- if(db.active&&db.plan)return db.plan; if(!db.plan||db.plan.day!==day()){
+ if(db.active&&db.plan)return db.plan;
+ if(!db.plan||db.plan.day!==day()){
   try{return newPlan()}catch{return null}
  }
  return db.plan
@@ -70,6 +71,9 @@ function home(){
  const p=todayPlan(),week=db.history.filter(h=>h.date>=monday()&&h.date<=day()),num=week.filter(h=>!h.box&&!h.partial).length;
  const resume=!!db.active, label=p?(p.c.mode==='auto'?'Hybride':modes[p.c.mode]):'';
  shell(`${transferNotice()}<div class="homewide"><section>${p?`<div class="hero"><img class="bell" src="bell.png" alt=""><div class="maintext"><span class="kicker">${resume?'En cours':'Séance du jour'}</span><h2>${esc(p.title).replace(' &amp; ','<br>&amp; ')}</h2><div class="flex">${I('clock',18)} ${timeLabel(p)} · ${label}</div></div>${btn(resume?'resume':'go:plan',I('play',20)+(resume?'Reprendre':'Commencer'),'primary')}${btn(resume?'abandon':'go:setup',I(resume?'close':'config')+(resume?'Quitter la séance':'Personnaliser'),'plain')}</div>`:`<div class="panel">Ajuste les contraintes pour composer ta séance.${btn('go:setup','Personnaliser','primary gap')}</div>`}
+ ${p?goalCard(p.c):''}
+ ${!resume?linkRow('go:program','Cycle · '+weekInfo().name,'Semaine '+weekInfo().week+' sur 6 · '+weekInfo().done+' / '+db.goal+' séances maison','program'):''}
+ ${!resume&&localReference()?`<div class="refLink">${linkRow('template','Jour 2 recalibré','4 départs en force · 6 tours d’E2MOM · 9 min de renfo','chart')}</div>`:''}
  ${p?`<details class="gap"><summary>${I('chart')} Pourquoi cette séance ?</summary><p>${esc(p.reason)}</p><small>${p.blocks.map(b=>esc(b.title)+' · '+b.mins+' min').join(' / ')}</small></details>`:''}
  </section><section class="side"><h2>Cette semaine</h2>${stats([[num+'/'+db.goal,'Maison'],[week.filter(h=>h.box).length,'Box'],[duration(week.reduce((v,h)=>v+h.min,0)),'Durée']])}
  ${btn('box','Ajouter une séance en box<span class="orange">'+I('add',26)+'</span>','row border big')}${db.history.length?`<h2>Dernière activité</h2>${entry(db.history[0])}`:''}
@@ -77,20 +81,23 @@ function home(){
  ${benchmarks()}</section></div>`,`Bonjour ${esc(db.name)}<span class="orange">.</span>`,true)
 }
 function setup(){
- const c={...defaults(),...(db.plan?.c||db.config)};
+ const c={...defaults(),...(db.plan?.anchor?db.config:db.plan?.c||db.config)};
  if(db.plan?.acceptedMins)c.mins=cap(db.plan.acceptedMins,10,120);
  shell(`<form id="setup"><div class="line">${icon('less','minus','Retirer cinq minutes','round')}<div class="duration"><input name="mins" aria-label="Minutes" type="number" min="10" max="120" required value="${c.mins}"> min</div>${icon('more','plus','Ajouter cinq minutes','round')}</div>
  <input type="range" aria-label="Durée" min="10" max="120" name="slide" value="${c.mins}"><small class="center">Hors échauffement, finisher et retour au calme</small>
  <div class="gap2">${sel('mode',modes,c.mode,'Type de séance')}</div>
  <div class="gap" id="focusBox">${sel('focus',strengthTypes,c.focus||'auto','Bloc de force')}<small>Active les mouvements techniques pour les complexes et les skills.</small></div>
+ <div class="gap">${sel('intensity',effortChoices,c.intensity,'Difficulté de la séance')}<small>Le cycle sur six semaines ajuste la cible à ta progression.</small></div>
+ <div class="gap" id="intentBox">${sel('intent',intentOptions,c.intent||'auto','Stimulus du metcon')}<small id="intentHelp"></small></div>
  <div class="gap"><b>Énergie du jour</b>${seg('energy',['Basse','Normale','Haute'],c.energy)}</div>
  <div class="gap">${sel('run',{off:'Désactivée',before:'Avant la séance',after:'Après la séance'},c.run,'Course à pied')}</div>
  <div id="runpanel" class="panel gap" ${c.run==='off'?'hidden':''}><div class="grid">${inp('runMin','Temps max (min)',c.runMin,'min="1" max="120" required')}${inp('meters','Distance (m)',c.meters||'','min="0" max="50000" placeholder="Libre"')}</div>${sw('extra','En supplément',c.extra,'Sinon, la course est incluse dans ta durée.')}</div>
+ ${sw('boxSoon','Box demain',c.boxSoon,'Allège le volume et limite la cible à 7/10.')}
  ${db.gear.includes('R')?sw('rope','Corde à sauter',c.rope,'J’ai assez de place aujourd’hui.'):''}
  <details class="gap" ${db.plan?.blocks.some(b=>b.kind==='f')?'open':''}><summary>Finisher <small>En supplément</small></summary>${finFields(db.plan?.blocks.find(b=>b.kind==='f'),true)}<small class="gap">Tu pourras aussi choisir à la fin de la séance.</small></details>
  <details><summary>${I('config')} Options avancées</summary><div class="stack">
  ${sel('target',{auto:'Automatique',...Object.fromEntries(Object.entries(themes).map(([k,v])=>[k,v[0]]))},c.target,'Dominante musculaire')}
- <div><b>Intensité souhaitée</b>${seg('level',['Modérée','Soutenue','Élevée'],c.level)}</div>
+
  ${sel('format',arrMap(formats),c.format,'Format du WOD')}${sel('method',arrMap(Object.keys(methods)),c.method,'Méthode de musculation')}${inp('rest','Repos entre séries (s)',c.rest,'min="15" max="240" required')}
  <div>${sw('noJump','Sans saut',c.noJump)}${sw('quiet','Mode silencieux',c.quiet,'Sans saut ni bip')}${sw('technical','Mouvements techniques',c.technical)}</div>
  <div><h3>Zones à ménager</h3>${checks('sore',groups,c.sore)}</div>
@@ -102,13 +109,13 @@ function readConfig(fd){
  const c=defaults();
  for(const k in c)c[k]=Array.isArray(c[k])?fd.getAll(k):typeof c[k]==='boolean'?fd.has(k):typeof c[k]==='number'?Number(fd.get(k)):fd.get(k);
  if(c.run==='off')c.extra=false;
+ if(['strength','muscle'].includes(c.mode))c.intent='auto';
  if(['wod','cardio','muscle'].includes(c.mode))c.focus='auto';
  if(['complex','skill'].includes(c.focus))c.method='Auto';
  if(c.mode==='auto'&&c.energy===0)c.level=0;
  const p=propose(c);
  if(fd.get('finType'))p.blocks.push(finFromForm(p,fd));
  db.plan=p;save();
- if(fd.has('remember')){for(const k of ['mins','mode','level','target','format','method','rest','technical','focus'])db.config[k]=c[k];db.config.mode=c.mode==='mix'?'mix':'auto';save()}
+ if(fd.has('remember')){for(const k of ['mins','mode','intensity','intent','target','format','method','rest','technical','focus'])db.config[k]=c[k];db.config.mode=c.mode==='mix'?'mix':'auto';save()}
  go('plan')
 }
-

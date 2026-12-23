@@ -193,3 +193,74 @@ summary:after{flex-shrink:0}
 .transfer{margin:0 0 22px;display:flex;align-items:center;gap:12px;border-left:3px solid #197550}
 .transfer small{margin-top:4px}
 .version{margin:0 0 8px;font-weight:650}
+
+/* Intensité et suivi des intervalles */
+.goalBar,.workEstimate,.cycleTrack{display:flex;align-items:center;gap:10px}
+.goalBar{justify-content:space-between;border-top:1px solid var(--line);padding:13px 0;margin-top:8px}
+.goalBar small{margin-bottom:3px}
+.goalBar strong{flex:none;color:#b83902;background:#fff0e7;border-radius:12px;padding:8px 13px;font-size:1.55rem;font-variant-numeric:tabular-nums}
+.goalBar strong span{font-size:.91rem;letter-spacing:0}
+.refLink{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.refLink .row{font-weight:700}
+.refLink .row>svg:first-child{color:#d84605}
+.workEstimate{margin:12px 0 8px;align-items:stretch;background:var(--soft);border-radius:13px;padding:13px 4px;gap:0}
+.workEstimate span{flex:1;min-width:0;text-align:center;padding:0 3px;display:grid;grid-template-rows:1fr auto;align-items:center;gap:5px}
+.workEstimate span+span{border-left:1px solid #c5d5e0}
+.workEstimate small{font-size:.82rem;line-height:1.18}
+.workEstimate b{font-size:1.12rem;font-variant-numeric:tabular-nums}
+.workEstimate span:nth-child(2) b{color:#b83902}
+.cyclePanel{margin:19px 0;border:1px solid var(--line);border-radius:16px;padding:16px}
+.cycleTrack{margin:15px 0;gap:6px;align-items:stretch}
+.cycleTrack>div{flex:1;display:grid;grid-template-rows:1fr auto;align-items:center;gap:8px;text-align:center;padding:10px 1px;border-radius:10px;background:var(--soft)}
+.cycleTrack b{font-size:1.45rem}
+.cycleTrack small{font-size:.77rem;line-height:1.16}
+.cycleTrack .here{background:var(--blue);color:white}.cycleTrack .here small{color:white}
+.capture{min-height:43px;background:#fff1e9;color:#a93200;width:100%;margin-top:5px;border:1px solid #ffc6aa;border-radius:11px;font-weight:700;font-size:.95rem;line-height:1.15;padding:6px 12px}
+.capture.measured{color:#085742;background:#ddf6ee;border-color:#94d2be}
+.response{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px;padding:15px;border-radius:14px;background:#f1f5f9}
+.response>b{font-size:1.09rem}.response label{font-size:.91rem}.response select,.response input{margin-top:5px;font-size:1rem}
+.feedback h2{margin-top:8px}
+@media(max-width:375px){.cyclePanel{padding:10px}.cycleTrack small{font-size:.73rem}.workEstimate small{font-size:.76rem}.goalBar strong{padding:7px 10px}.capture{font-size:.88rem}}
+@media(max-height:520px) and (min-width:500px){.timerTop .capture{grid-column:1/-1;min-height:34px}}
+
+
+/* Programme et repères d’effort */
+.weekView{border:1px solid var(--line);border-radius:20px;padding:clamp(12px,4vw,23px)}
+.weekView .line{flex-wrap:wrap;gap:6px}.weekView .line h2{margin:0 0 5px}
+.weekView p{font-size:.98rem;margin-top:12px}
+.weekView .cycleTrack{margin:16px 0 12px}.cycleTrack b span{font-size:.8rem;margin-left:2px;opacity:.76}
+.dateBtn{font-size:.85rem;font-weight:650;color:var(--rust);padding:8px 0}
+.weeks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:12px 0 19px}
+.weeks button{align-items:center;justify-content:space-between;flex-direction:column;min-height:77px;gap:8px;padding:10px 0;border-radius:10px;background:var(--soft);border:1px solid transparent;color:var(--muted);font-size:.82rem;font-weight:700}
+.weeks button i{border-radius:5px 5px 2px 2px;background:#a5b9cd;width:42%;height:var(--h)}
+.weeks .present{border-color:var(--orange)}.weeks .present i{background:var(--orange)}
+.weeks .selected{background:var(--blue);color:white;border-color:var(--blue)}
+.weeks .selected i{background:#ff713d}
+.miniStatus{background:#fff0e7;color:#9e3103;border-radius:30px;font-size:.81rem;padding:5px 10px;font-weight:650}
+.phaseList{margin:15px 0 18px}.phaseList button{width:100%;padding:14px 0;justify-content:flex-start;gap:11px;text-align:left;border-bottom:1px solid var(--line)}
+.phaseList strong{flex:1;overflow-wrap:anywhere;letter-spacing:-.03em}.phaseList small{white-space:nowrap}.phaseList svg{color:#71869b}
+.phaseList .wk{font-weight:700;color:var(--muted);font-size:.83rem}
+.phaseList .active strong,.phaseList .active .wk{color:var(--rust)}
+.pacing{padding:10px 0 4px;margin:6px 0 9px}.pacing strong{font-size:1.13rem}.pacing small{font-size:.84rem}
+.guidePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:10px;color:var(--blue);padding:11px 0;font-weight:700}
+.guidePair b{font-size:1rem;letter-spacing:-.025em;line-height:1.25}
+.guidePair b+b{border-left:1px solid #c5d5e0;padding-left:13px}
+.pacing details{margin-top:0;padding:0;border-bottom:1px solid var(--line);border-radius:0}
+.pacing summary{min-height:42px;font-size:.93rem;font-weight:650}.pacing details[open]{padding-bottom:14px}
+.pacing details p{font-size:.94rem;margin:5px 0 12px}
+#intentHelp{display:block;margin-top:6px}
+.toolChoice,.rateBtn{color:#a73503;border-radius:9px;font-weight:650;background:#fff2eb;min-height:37px;padding:7px 12px;font-size:.88rem}
+.toolChoice{justify-self:start;grid-column:1/-1}
+.seriesActions{display:flex;align-items:center;flex-wrap:wrap;grid-column:1/-1;gap:6px}
+.avoidWrap{overflow-wrap:anywhere}
+.coachTip{background:#0d654e;color:white;font-size:.93rem;font-weight:650;width:100%;border-radius:11px;padding:11px 7px;margin-top:6px;min-height:42px}
+.coachTip[hidden]{display:none}
+.changeBox,.changes,.cadNote{background:var(--soft);border-radius:13px;padding:12px 15px;margin:12px 0}
+.changeBox p{margin:0}.changeLine{display:flex;align-items:center;gap:13px;justify-content:space-between;padding:8px 0}
+.changeLine b{text-align:right;font-size:1rem}.changeLine+.changeLine{border-top:1px solid var(--line)}
+.rirPick{display:grid;gap:6px;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:18px}.rirPick button{padding-inline:0}
+.changes small{margin-top:7px}
+@media(max-width:370px){.seriesActions button{font-size:.81rem;padding-inline:8px}.phaseList button{gap:7px}.phaseList strong{font-size:.92rem}.phaseList small{font-size:.8rem}.weeks{gap:4px}.weekView .cycleTrack{gap:4px}.weekView .cycleTrack small{font-size:.67rem}.weekView .cycleTrack b{font-size:1.2rem}.guidePair{gap:5px}.pacing .line{flex-wrap:wrap;gap:4px}}
+@media(max-height:520px) and (min-width:500px){.coachTip{grid-column:1/-1;min-height:34px}}
+
+.measureHelp{margin-top:7px;line-height:1.45}

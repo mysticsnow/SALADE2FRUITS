@@ -3,6 +3,8 @@ function syncSetup(){
  const f=$('#setup');if(!f)return;
  const m=f.elements.mode.value,hidden=['muscle','wod','cardio'].includes(m);
  $('#focusBox').hidden=hidden;
+ $('#intentBox').hidden=['strength','muscle'].includes(m);
+ $('#intentHelp').textContent=intentions[f.elements.intent.value]?.[2]||'Le moteur choisit selon la durée et le format du WOD.';
  f.elements.method.closest('label').hidden=['wod','cardio'].includes(m)||(!hidden&&['skill','complex'].includes(f.elements.focus.value));
  f.elements.format.closest('label').hidden=['muscle','strength'].includes(m)
 }
@@ -57,6 +59,8 @@ function moveGuard(b,j){
  if(b.title==='Buy-in / Buy-out'&&b.moves.length<3)throw Error('Ce format demande au moins trois exercices.')
 }
 function validateCount(b,count,mins=b.mins){
+ if(intervalLength(b)>60&&mins%(intervalLength(b)/60))throw Error('Choisis une durée multiple de '+intervalLength(b)/60+' min pour avoir des tours complets.');
+ if(b.paced&&mins*60<count*30)throw Error('Durée trop courte pour cette alternance.');
  if((b.kind==='f'||['EMOM','Intervals'].includes(b.title)||b.method==='EMOM force')&&count>mins)throw Error('Prévois au moins une minute par exercice ou retire un mouvement.');
  if(b.title==='Buy-in / Buy-out'&&count<3)throw Error('Garde au moins trois exercices pour ce format.');
  if(b.focus==='complex'&&count<2)throw Error('Garde au moins deux mouvements pour un complexe.');
@@ -78,7 +82,7 @@ function editBlock(i){
  `<form id="blockEdit" data-i="${i}" class="stack">
  ${inp('blockMin','Durée du bloc (min)',b.mins,'min="1" max="120" required')}
  ${rounds?inp('rounds',resistance(b)?'Séries':'Tours',b.rounds,'min="1" max="99" required'):''}
- ${resistance(b)&&b.method!=='EMOM force'?inp('rest','Repos entre séries (s)',b.rest,'min="0" max="600" required'):''}
+ ${resistance(b)&&!b.paced&&b.method!=='EMOM force'?inp('rest','Repos entre séries (s)',b.rest,'min="0" max="600" required'):''}
  ${inp('memo','Note de bloc',b.memo,'maxlength="260"','text')}
  ${submit('Appliquer')}</form>`+lock+
  (b.kind==='r'?canEdit?btn('v-remove:'+i,'Retirer la course','plain gap rust'):'':`
@@ -107,7 +111,7 @@ function buildBlock(p,kind,mins,replace=-1,newOpts={}){
  const rest=p.blocks.filter((b,i)=>i!==replace),used=new Set(rest.flatMap(b=>b.moves.map(m=>m.id)));
  const c={...p.c,...newOpts},ctx=contextFor(c,p.target,used,true);
  ctx.worked=rest.filter(b=>b.kind==='s').flatMap(b=>b.moves.map(m=>E(m.id).g));
- const fresh=kind==='m'?metcon(mins,ctx):strength(kind,mins,ctx);
+ ctx.strictTime=true;const fresh=kind==='m'?metcon(mins,ctx):strength(kind,mins,ctx);
  validateCount(fresh,fresh.moves.length);return fresh
 }
 function regenerate(i){
@@ -125,14 +129,15 @@ function regenerate(i){
 }
 function resizeBlock(b,mins){
  validateCount(b,b.moves.length,mins);
- if(b.method==='EMOM force')b.rounds=Math.ceil(mins/b.moves.length);
+ if(intervalLength(b))b.rounds=mins*60/intervalLength(b);
+ else if(b.method==='EMOM force')b.rounds=Math.ceil(mins/b.moves.length);
  else if(b.rounds)b.rounds=Math.max(1,Math.round(b.rounds*mins/b.mins));
  b.mins=mins
 }
 function balance(){
  const p=clone(plan());
  let diff=(p.acceptedMins??p.c.mins)-coreTime(p);
- const pool=p.blocks.filter((b,i)=>coreBlock(b)&&!b.lock&&editingAllowed(i));
+ const pool=p.blocks.filter((b,i)=>coreBlock(b)&&intervalLength(b)<=60&&!b.lock&&editingAllowed(i));
  const orig=new Map(pool.map(b=>[b.uid,b.mins]));
  while(diff){
   const b=pool.filter(x=>diff>0?x.mins<120:x.mins>Math.max(2,x.moves.length, x.kind==='s'?3:2)).sort((a,b)=>Math.sign(diff)*(a.mins/orig.get(a.uid)-b.mins/orig.get(b.uid)))[0];
@@ -209,8 +214,11 @@ function vSubmit(f,fd){
  }
  if(f.id==='blockEdit'){
   if(timer?.i===i&&mins*60<=elapsed())throw Error('La durée doit dépasser le temps déjà écoulé.');
-  validateCount(b,b.moves.length,mins);b.mins=mins;
-  if(b.method==='EMOM force')b.rounds=Math.ceil(mins/b.moves.length);
+  validateCount(b,b.moves.length,mins);
+  if(b.paced&&mins*60<b.moves.length*(fd.has('rounds')?+fd.get('rounds'):b.rounds)*30)throw Error('Prévois au moins 30 s par série ou réduis le nombre de séries.');
+  b.mins=mins;
+  if(intervalLength(b))b.rounds=mins*60/intervalLength(b);
+ else if(b.method==='EMOM force')b.rounds=Math.ceil(mins/b.moves.length);
   if(fd.has('rounds'))b.rounds=+fd.get('rounds');
   if(fd.has('rest'))b.rest=+fd.get('rest');
   b.memo=fd.get('memo');
@@ -223,7 +231,7 @@ function vSubmit(f,fd){
  }
 }
 function syncFields(t){
- if(t.name==='mode'||t.name==='focus')syncSetup();
+ if(t.name==='mode'||t.name==='focus'||t.name==='intent')syncSetup();
  if(t.name==='finType'){
   const w=t.closest('.finFields');w.querySelector('.finZone').hidden=t.value!=='muscle';
   w.querySelector('.finDuration').hidden=!t.value;
