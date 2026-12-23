@@ -58,9 +58,9 @@ function moveGuard(b,j){
  if(draft.perBlock?.[b.uid]?.[m?.id]?.rows?.length)throw Error('Ce mouvement a des séries enregistrées. Décoche-les avant de le retirer.');
  if(b.title==='Buy-in / Buy-out'&&b.moves.length<3)throw Error('Ce format demande au moins trois exercices.')
 }
-function validateCount(b,count,mins=b.mins){
+function validateCount(b,count,mins=b.mins,rounds=b.rounds){
  if(intervalLength(b)>60&&mins%(intervalLength(b)/60))throw Error('Choisis une durée multiple de '+intervalLength(b)/60+' min pour avoir des tours complets.');
- if(b.paced&&mins*60<count*30)throw Error('Durée trop courte pour cette alternance.');
+ if(b.paced&&mins*60<(b.pairPace?1:count)*rounds*30)throw Error('Prévois au moins 30 s par départ. Réduis le nombre de séries ou augmente la durée.');
  if((b.kind==='f'||['EMOM','Intervals'].includes(b.title)||b.method==='EMOM force')&&count>mins)throw Error('Prévois au moins une minute par exercice ou retire un mouvement.');
  if(b.title==='Buy-in / Buy-out'&&count<3)throw Error('Garde au moins trois exercices pour ce format.');
  if(b.focus==='complex'&&count<2)throw Error('Garde au moins deux mouvements pour un complexe.');
@@ -128,10 +128,11 @@ function regenerate(i){
  const changed=signature(p)!==signature(plan());db.plan=p;redraw(changed?'Exercices renouvelés.':'Aucune autre combinaison disponible.')
 }
 function resizeBlock(b,mins){
- validateCount(b,b.moves.length,mins);
+ const rounds=b.rounds?Math.max(1,Math.round(b.rounds*mins/b.mins)):b.rounds;
+ validateCount(b,b.moves.length,mins,rounds);
  if(intervalLength(b))b.rounds=mins*60/intervalLength(b);
  else if(b.method==='EMOM force')b.rounds=Math.ceil(mins/b.moves.length);
- else if(b.rounds)b.rounds=Math.max(1,Math.round(b.rounds*mins/b.mins));
+ else if(b.rounds)b.rounds=rounds;
  b.mins=mins
 }
 function balance(){
@@ -162,7 +163,7 @@ function vAction(key,i,j,k){
   case 'v-unfin':if(fin)p.blocks.pop();redraw();break;
   case 'v-skip':if(fin)p.blocks.pop();endTraining(false);break;
   case 'v-launch':{
-   timer.waiting=false;timer.spent=0;timer.since=0;countdown=Date.now()+3000;
+   timer.waiting=false;timer.spent=0;timer.since=0;countdown=Date.now()+(db.delay||3)*1000;
    screen='timer';wake();audioReady();persistTimer();drawTimer();jumpTo(timer.i);beat=setInterval(tick,180);break
   }
   case 'v-move':editMove(i,j);break;
@@ -170,6 +171,7 @@ function vAction(key,i,j,k){
   case 'v-pick':moveGuard(b,j);chooseMove(i,j);break;
   case 'v-shift':[b.moves[j],b.moves[j+k]]=[b.moves[j+k],m];redraw();break;
   case 'v-insert':{
+   if(j===-1)validateCount(b,b.moves.length+1);
    const fresh=move(k,resistance(b)?'s':'m',p.c);
    if(b.kind==='f'){fresh.n=b.on;fresh.seconds=true;fresh.kg=null}
    if(b.focus==='complex'){fresh.n=2;fresh.kg=b.moves[0].kg}
@@ -214,8 +216,7 @@ function vSubmit(f,fd){
  }
  if(f.id==='blockEdit'){
   if(timer?.i===i&&mins*60<=elapsed())throw Error('La durée doit dépasser le temps déjà écoulé.');
-  validateCount(b,b.moves.length,mins);
-  if(b.paced&&mins*60<b.moves.length*(fd.has('rounds')?+fd.get('rounds'):b.rounds)*30)throw Error('Prévois au moins 30 s par série ou réduis le nombre de séries.');
+  validateCount(b,b.moves.length,mins,fd.has('rounds')?+fd.get('rounds'):b.rounds);
   b.mins=mins;
   if(intervalLength(b))b.rounds=mins*60/intervalLength(b);
  else if(b.method==='EMOM force')b.rounds=Math.ceil(mins/b.moves.length);

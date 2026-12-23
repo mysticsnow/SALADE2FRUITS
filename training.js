@@ -15,7 +15,7 @@ function renderPlan(){
  shell(`<div class="line intro">${shortTime(p)}<small>${modes[p.c.mode]}</small>${btn('favorite',I('heart',24,fav),'flat '+(fav?'orange':''),fav?'Retirer des favoris':'Ajouter aux favoris')}</div>
  ${goalCard(p.c)}
  ${p.timingNote?`<p class="small">${esc(p.timingNote)}</p>`:''}
- ${summaryStrip(p)}
+ ${summaryStrip(p)}${prepList(p)}
  ${btn('start',I('play',18)+'Démarrer la séance','primary gap')}
  <details><summary>Échauffement <small>Hors chrono</small></summary><p>Commence par 2 min de marche active et de mobilité douce. Répète les premiers gestes sans charge, puis avec une charge légère à ton rythme.</p>${btn('warm','Lancer 5 minutes','secondary')}</details>
  <div id="timeline">${timeline(p)}</div>
@@ -49,6 +49,7 @@ function timeline(p,live=false){
   return `<section id="block${i}" class="workblock ${current?'now':done?'completed':''}"><div class="bar"><div class="grow"><span class="eyebrow">${status?status+' · ':''}Bloc ${pad(number)} ${b.lock?' · Verrouillé':''}</span><h2>${esc(blockName(b))}</h2></div><b class="minutes">${b.kind==='f'?'+':''}${b.mins} min</b>${actions}</div>
   <div class="instruction">${esc(details(b))}${resistance(b)&&b.note&&b.method!=='EMOM force'?`<small>${esc(b.note)}</small>`:''}${b.memo?`<p>${esc(b.memo)}</p>`:''}</div>
   ${setupGuide(b,i,live,done)}
+  ${current&&!b.lock&&b.kind==='m'?'<div class="v5fast">'+btn('plan-scale:'+i+':-1','Trop difficile','outline')+btn('plan-scale:'+i+':1','Trop facile','outline')+'</div>':''}
   ${b.cadence?'<p class="cadNote">'+esc(b.cadence)+'</p>':''}
   ${intervalNote(b)}
   ${stimulusUI(b)}
@@ -82,11 +83,12 @@ async function wake(){try{if(!awake||awake.released)awake=await navigator.wakeLo
 function release(){awake?.release().catch(()=>{});awake=null;clearInterval(beat)}
 
 function begin(free=null,restart=false){
+ if(db.voice)window.speechSynthesis?.getVoices();
  if(restart){
   timer={...db.active,spent:db.active.stored,since:0};draft=timer.draft;delete timer.draft;countdown=0;
   if(timer.waiting){showDecision();return}
  }else{
-  draft=newDraft();timer={i:0,spent:0,since:0,free,restUntil:0,stamp:day()};countdown=Date.now()+3000
+  draft=newDraft();draft.initialWods={};timer={i:0,spent:0,since:0,free,restUntil:0,stamp:day()};countdown=Date.now()+(db.delay||3)*1000
  }
  screen='timer';window.scrollTo(0,0);lastTick='';audioReady();wake();persistTimer();drawTimer();beat=setInterval(tick,180)
 }
@@ -96,12 +98,17 @@ function jumpTo(i){
 }
 function drawTimer(){
  const b=nowBlock(),free=timer.free;
+ if(!free&&b.kind==='m'){
+  draft.initialWods??={};
+  if(draft.initialWods[timer.i]==null)draft.initialWods[timer.i]=benchKey(b);
+  else if(draft.initialWods[timer.i]!==benchKey(b))draft.editedWod=true
+ }
  root.innerHTML=`<main class="shell session">
  <section class="timerTop">
  <div class="bar">${icon('exit','close','Quitter ou mettre en pause')}${btn('v-current',esc(blockName(b))+' · '+b.mins+'′','liveTitle grow')}${icon('sound',db.sound&&!plan()?.c.quiet?'sound':'mute','Son')}</div>
  <div class="clockface"><div><div class="digits num" id="digits" role="timer"></div><b id="phase" class="eyebrow"></b></div>
  <div class="timeLeft"><small>Bloc <b id="blockLeft"></b></small><small>Séance <b id="totalLeft"></b></small></div></div>
- <div id="effortNow"></div>
+ <div id="effortNow"></div><small id="nextUp"></small>
  ${intervalLength(b)?btn('markInterval','Tour terminé · mesurer le repos','capture')+'<button type="button" class="coachTip" id="coachTip" data-act="plan-tip" hidden></button>':''}
  <div class="grid controls">${btn('pause','Pause','primary')}${btn('next',(free?'Terminer':b.kind==='f'?'Bilan':'Suivant')+I('next',17),'secondary','Terminer ce bloc')}</div></section>
  ${free?`<h2>${esc(b.title)}</h2><p>${esc(b.note)}</p>${stimulusUI(b)}`:`
@@ -135,7 +142,7 @@ function tick(force=false){
  timer.wasPause=p.pause;
  if(t%10===0||force)persistTimer();
  const caption=!timer.since?'En pause':isRest?'Repos':p.pause?'Récupération':b.paced||!p.all||['E2MOM','E3MOM'].includes(b.title)?p.labels:'Temps restant';
- updateDigits(mm(time),caption,p.left);
+ updateDigits(mm(time),caption,p.left);updateCue(b,t,p);
  const pause=$('[data-act="pause"]');
  if(pause.dataset.run!==String(!!timer.since)){pause.dataset.run=!!timer.since;pause.innerHTML=timer.since?I('pause',18)+'Pause':I('play',18)+'Reprendre'}
  const r=$('[data-act="rest"]');if(r)r.textContent=isRest?'Écourter le repos':'Repos · '+b.rest+' s';
@@ -152,13 +159,18 @@ function tick(force=false){
  })
 }
 function pauseTime(){if(timer?.since){timer.spent=elapsed();timer.since=0;persistTimer();tick(true)}}
-function stopTime(){release();timer=null;countdown=0;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+function stopTime(){window.speechSynthesis?.cancel();release();timer=null;countdown=0;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
 function markBlock(t){
  const b=nowBlock();
  // Mesurer le repos est facultatif. Un relevé partiel ne donne pas le score.
+ if(b.kind==='m'&&draft.initialWods?.[timer.i]&&draft.initialWods[timer.i]!==benchKey(b))draft.editedWod=true;
  if(intervalLength(b)){
   const expected=b.mins*60/intervalLength(b);
   draft.rounds=Object.keys(draft.splits?.[b.uid]||{}).length===expected?expected:null
+ }
+ if(b.kind==='m'&&t>0){
+  draft.wodScores??={};
+  draft.wodScores[timer.i]={rounds:draft.rounds??null,reps:0}
  }
  draft.log.push({i:timer.i,seconds:t,rounds:b.kind==='m'?draft.rounds:null});
  if(t>0){let moves=b.moves;if(b.paced&&!b.pairPace)moves=moves.slice(0,strengthAt(b,t-1).slot+1);if(b.title==='EMOM'||b.method==='EMOM force'||b.kind==='f'||b.title==='Intervals')moves=moves.slice(0,Math.ceil(t/60));
@@ -204,7 +216,8 @@ function setsUI(i,j){
  const byNumber=new Map((log?.rows||[]).map((row,k)=>[row.slot??k,row]));
  const count=Math.max(plannedSets(b,j),...[...byNumber.keys()].map(n=>n+1));
  show('Mes séries',`<div class="panel"><b>${e.name}</b><small>${details(b)} · ${reps(m)}</small></div>
- <form id="sets" data-i="${i}" data-j="${j}"><div class="logrow tiny"><b>N°</b><b>${e.db?'Kg par haltère':'Matériel'}</b><b>${e.sec?'Secondes':'Reps'}</b>${I('check',17)}</div>
+ <form id="sets" data-i="${i}" data-j="${j}">
+ <div class="v5fast">${e.db?btn('five-kg:-1','− kg','secondary','Charge inférieure')+btn('five-kg:1','+ kg','secondary','Charge supérieure'):''}${btn('five-copy','Copier la série','outline')}</div><div class="logrow tiny"><b>N°</b><b>${e.db?'Kg par haltère':'Matériel'}</b><b>${e.sec?'Secondes':'Reps'}</b>${I('check',17)}</div>
  <div id="setrows">${Array.from({length:count},(_,r)=>setRow(b,m,r,byNumber.get(r),false)).join('')}</div>
  <small>${e.one?'Saisie par côté. ':''}Décoche les séries non réalisées.${e.db?' Jusqu’à 10 kg ou 12,5 / 15 / 17,5 / 20 / 25 kg.':''}</small>
  ${btn('extraSet:'+i+':'+j,I('add',19)+'Ajouter une série','plain')}
@@ -249,13 +262,37 @@ function roundScore(fd){
  const val=fd.get('rounds');
  return val==null||val===''?null:Number(val)
 }
+function scoredBlocks(p,record){
+ const indices=p.blocks.flatMap((b,i)=>b.kind==='m'&&attended(record,b,i)?[i]:[]);
+ return indices.map((i,k)=>({b:p.blocks[i],i,k,last:k===indices.length-1,suffix:k===indices.length-1?'':'_'+i}))
+}
+function finishFields(p,d){
+ const slots=scoredBlocks(p,d);
+ return slots.map(({b,i,k,last,suffix})=>{
+  const log=d.log.find(x=>x.i===i);
+  const score=d.wodScores?.[i]||{rounds:last?d.rounds:log?.rounds,reps:last?d.reps:0};
+  return `<section>${slots.length>1?`<h3>Metcon ${k+1} · ${esc(b.title)}</h3><small>${mm(log?.seconds||0)}</small>`:''}
+  ${b.title==='For Time'?'<small>Indique tous les tours réalisés pour valider ton temps de référence.</small>':''}
+  <div class="grid">${inp('rounds'+suffix,'Tours complets',score.rounds??'','min="0" max="999" placeholder="Facultatif"')}${inp('reps'+suffix,'Reps en plus',score.reps||0,'min="0" max="9999"')}</div>
+  ${intervalLength(b)?'<small>Un tour est prérempli pour chaque départ seulement si tous les passages sont mesurés. Vérifie ton score.</small>':''}</section>`
+ }).join('')
+}
+function readWodScores(fd,p,d){
+ const scores={};
+ for(const {i,suffix,last} of scoredBlocks(p,d)){
+  const rounds=fd.get('rounds'+suffix),reps=fd.get('reps'+suffix);
+  scores[i]={rounds:rounds===null||rounds===undefined?(d.wodScores?.[i]?.rounds??(last?d.rounds:null)??null):rounds===''?null:Number(rounds),
+   reps:reps==null?d.wodScores?.[i]?.reps||0:+reps}
+ }
+ return scores
+}
 function renderFinish(){
  const visited=plan().blocks.filter((b,i)=>attended(draft,b,i)),bs=visited.filter(resistance),w=visited.findLast(b=>b.kind==='m'),done=draft.log.reduce((n,x)=>n+x.seconds,0);
- shell(`<div class="panel"><b>${esc(plan().title)}</b><p>${mm(done)} d’effort et de récupération ${w&&draft.wodTime!=null?' · WOD '+mm(draft.wodTime):''}</p>
- ${draft.log.map(x=>[plan().blocks[x.i],x]).filter(([b])=>b.kind!=='t').map(([b,x])=>`<div class="summaryLine"><span>${esc(blockName(b))}${b.kind==='m'&&x.rounds?' · '+x.rounds+' tours':''}</span><b class="num">${mm(x.seconds)}</b></div>`).join('')}</div>
+ shell(`<div class="panel"><b>${esc(plan().title)}</b><p>${mm(done)} d’effort et de récupération ${w&&scoredBlocks(plan(),draft).length===1&&draft.wodTime!=null?' · WOD '+mm(draft.wodTime):''}</p>
+ ${draft.log.map(x=>[plan().blocks[x.i],x]).filter(([b])=>b.kind!=='t').map(([b,x])=>`<div class="summaryLine"><span>${esc(blockName(b))}</span><b class="num">${mm(x.seconds)}</b></div>`).join('')}</div>
  ${bs.map(b=>'<h2>'+esc(b.title)+' · séries</h2>'+b.moves.map((m,j)=>{const n=draft.perBlock?.[b.uid]?.[m.id]?.rows?.length;return linkRow('sets:'+plan().blocks.indexOf(b)+':'+j,E(m.id).name,n?n+(n===1?' série enregistrée':' séries enregistrées'):'Saisir les résultats')}).join('')).join('')}
   <form id="finish" class="stack gap">${sel('status',{full:'Terminée',part:'Partiellement réalisée'},draft.partial?'part':'full','Séance')}
- ${w?`<div class="grid">${inp('rounds','Tours complets',draft.rounds??'','min="0" max="999" placeholder="Facultatif"')}${inp('reps','Reps en plus',draft.reps||0,'min="0" max="9999"')}</div>${intervalLength(w)?'<small>Vérifie ton score. Les prises de temps servent à mesurer le repos. Le nombre de tours est prérempli seulement si chaque tour a été chronométré.</small>':''}`:''}
+ ${finishFields(plan(),draft)}
  ${feedbackFields(plan(),draft)}
  ${effort(draft.rpe||plan().c.rpeGoal||7)}<label>Notes<textarea name="notes" maxlength="1600" placeholder="Sensations, adaptations…">${esc(draft.notes)}</textarea></label>
  ${submit('Enregistrer la séance','check')}${btn('abandon','Quitter sans enregistrer','plain')}</form>`,'Bilan de séance')
@@ -263,7 +300,10 @@ function renderFinish(){
 function finishHome(fd){
  const p=plan(),parts=draft.log.reduce((n,x)=>n+x.seconds,0),used=uniq([...draft.used,...Object.keys(draft.sets).filter(i=>draft.sets[i].rows.length).map(Number)]);
  const groups=uniq([...used.flatMap(i=>involved(E(i))),...(draft.log.some(x=>x.seconds&&(p.blocks[x.i].kind==='r'||p.blocks[x.i].type==='run'))?['qu','ca','en']:[])]);
- const h={id:Date.now(),date:draft.date,title:p.title,partial:fd.get('status')==='part',seconds:parts,min:Math.ceil(parts/60),plan:clone(p),used,groups,sets:draft.sets,perBlock:draft.perBlock,log:draft.log,feedback:extractFeedback(fd,p),splits:draft.splits,splitSnapshots:draft.splitSnapshots,changes:draft.changes||[],rounds:roundScore(fd),reps:+fd.get('reps'),rpe:+fd.get('rpe'),notes:fd.get('notes'),wodTime:draft.wodTime};
- delete db.active;draft={};record(h)
+ const wodScores=readWodScores(fd,p,draft);
+ const lastScore=Object.values(wodScores).at(-1);
+ const log=draft.log.map(x=>wodScores[x.i]?{...x,...wodScores[x.i]}:x);
+ const h={id:Date.now(),wodScores,editedWod:!!draft.editedWod,date:draft.date,title:p.title,partial:fd.get('status')==='part',seconds:parts,min:Math.ceil(parts/60),plan:clone(p),used,groups,sets:draft.sets,perBlock:draft.perBlock,log,feedback:extractFeedback(fd,p),splits:draft.splits,splitSnapshots:draft.splitSnapshots,changes:draft.changes||[],rounds:lastScore?.rounds??null,reps:lastScore?.reps??0,rpe:+fd.get('rpe'),notes:fd.get('notes'),wodTime:draft.wodTime};
+ record(h)
 }
 

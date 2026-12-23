@@ -20,9 +20,10 @@ function planEffort(c){
  let target=auto?w.goals[w.slot]:Number(c.intensity),why=auto?w.name:'Intensité choisie';
  const recentHard=db.history.some(h=>h.date>=plus(-1)&&h.date<=day()&&h.rpe>=9);
  if(auto&&recentHard){target=Math.min(target,7);why='Effort récent élevé'}
+ if(c.gentle){target=Math.min(target,7);why='Bilan du jour'}
  if(c.boxSoon){target=Math.min(target,7);why='Box demain'}
  if(c.energy===0){target=Math.min(target,7);why='Énergie basse'}
- Object.assign(c,{step:w.slot,week:w.week,rpeGoal:target,level:cap(target-7,0,2),difficultyReason:`Semaine ${w.week} · ${why}`,light:(auto&&w.week===6)||c.boxSoon||c.energy===0||auto&&recentHard});
+ Object.assign(c,{step:w.slot,week:w.week,rpeGoal:target,level:cap(target-7,0,2),difficultyReason:`Semaine ${w.week} · ${why}`,light:!!c.gentle||(auto&&w.week===6)||c.boxSoon||c.energy===0||auto&&recentHard});
  return c
 }
 function weekCard(p){

@@ -68,11 +68,12 @@ function move(id,kind,c){
 }
 function selectMoves(kind,gs,count,c,used,reroll,preferred=[]){
  const f=fatigue(), out=[],hist=recent(7).flatMap(h=>h.used||[]),st=kind=='s';
+ const yesterday=new Set(c.fresh===false?[]:db.history.filter(h=>h.date===plus(-1)).flatMap(h=>h.used||[]));
  const avail=list.filter(e=>enabled(e,c)&&[st?'s':'m','b'].includes(e.use)&&!c.sore.some(g=>involved(e).includes(g))&&
    !(c.mode==='cardio'&&(e.db||e.eq.includes('K')))&&!(c.method==='Drop set'&&st&&!e.db));
  for(let j=0;j<count;j++){
   const g=gs[j%gs.length], pool=avail.filter(e=>!used.has(e.id)&&!(out.some(m=>E(m.id).tech)&&e.tech)&&(!st||gs.length!==1||e.g===g)&&!(c.mode==='cardio'&&e.eq.includes('K'))&&!(out.some(m=>E(m.id).eq.includes('R'))&&e.eq.includes('R')));
-  const score=e=>(st?prioritize(e,c,gs,out,reroll):cardioPriority(e,c,out))+(e.g===g?90:gs.includes(e.g)?8:0)+(preferred[j]===e.id&&!db.rare.includes(e.id)?200:0)
+  const score=e=>-(yesterday.has(e.id)?(st?135:240):0)+(st?prioritize(e,c,gs,out,reroll):cardioPriority(e,c,out))+(e.g===g?90:gs.includes(e.g)?8:0)+(preferred[j]===e.id&&!db.rare.includes(e.id)?200:0)
    +(st&&c.mode==='strength'&&[0,1,2,3,4,5,8,9,13,16,21,23,25,26,27,30,41,46,50,51,52,56,67,71,75,76,77,79,103,104,105,115,118,119,135].includes(e.id)?31:0)
    +(st&&!reroll?(e.id<=7?48:0)+(hist.includes(e.id)?8:0):0)
    -(hist.includes(e.id)&&!st?25:0)+(db.liked.includes(e.id)?14:0)-(db.rare.includes(e.id)?55:0)

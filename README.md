@@ -1,18 +1,35 @@
-# SALADE2FRUITS · V4.1
+# SALADE2FRUITS · V5.1
 
-L’interface est en français. Les mouvements et les stimuli sont en anglais.
+Le générateur et les résultats fonctionnent dans le navigateur. Cette révision corrige la reprise des contraintes du jour, la saisie séparée de plusieurs metcons, la comparaison des récupérations mesurées et corrigées, les départs de force trop rapprochés et la sauvegarde en cas de conflit entre onglets.
 
-## Retrouver ses séances
+## Mise à jour et historique
 
-Au premier démarrage, la V4.1 reprend le profil, l’historique, les favoris et les séances en cours de la V2 ou, à défaut, de la V1. La copie d’origine reste disponible dans le même navigateur à la même adresse. Les données de la version d’essai restent séparées.
+Sur le site hébergé, la première ouverture lit les données disponibles dans le navigateur à cette adresse, en priorité celles de la V4.1. Les profils V1 et V2 sont également pris en charge. La V5.1 utilise ensuite sa propre clé s2f.app.v5. Les anciennes copies restent en lecture seule. La reprise conserve les séances, les favoris et le bilan en cours. Les deux sites ont des historiques distincts.
 
-Pour changer de site ou d’appareil, choisis « Profil » puis « Exporter une sauvegarde » sur l’appareil d’origine. Sur le nouvel appareil, ouvre « Profil » puis « Restaurer une sauvegarde ». L’import remplace le profil et l’historique après confirmation. Évite de partager le fichier JSON.
+En cas de modification depuis un autre onglet, la sauvegarde de l’onglet resté en arrière est bloquée. Si le navigateur refuse l’écriture, garde le bilan ouvert et conserve les valeurs saisies avant de recharger. L’export des résultats ne comprend pas une séance en cours.
 
-## Correctifs 4.1
+## Premier essai
 
-Le compteur conserve les numéros de séries lorsque certaines cases sont décochées. Le bilan ne demande que les blocs commencés. En EMOM, E2MOM ou E3MOM, une mesure de repos isolée ne donne pas ton score. Le nombre de tours reste facultatif et modifiable. Seule une mesure à chaque départ le préremplit.
+Ouvre le fichier HTML autonome téléchargé dans un navigateur. Pour utiliser le dossier source, sers le fichier index.html avec ses ressources dans un dossier de test distinct. En fichier autonome, l’application utilise la clé locale s2f.app.v5.preview. Les données de la V4.1 restent séparées.
 
-La reprise d’un ancien format tronqué conserve le temps total et reporte la fraction de tour en récupération. Les résultats d’origine ne changent pas. Une restauration est bloquée pendant une séance suspendue ou en attente de bilan.
+1. Dans **Activité → Progression**, touche **Voir un exemple de progression** pour explorer les vues Force et Metcon quand ton historique est vide. Cet exemple ne modifie aucune donnée.
+2. Pour utiliser tes résultats, exporte une copie depuis **Profil → Exporter une sauvegarde** sur ton site habituel. Dans le fichier d’essai, choisis **Importer la V4.1** sur l’accueil ou **Profil → Restaurer une sauvegarde**. Une confirmation est requise. L’import remplace le profil et l’historique de l’essai. Termine d’abord toute séance en cours.
+3. Depuis **Comment te sens-tu ?**, indique ton énergie, ton sommeil, ta motivation et les zones à écarter. Le bilan génère une nouvelle proposition. « Varier les mouvements » réduit la probabilité de retrouver les exercices de la veille. Les contraintes et les exclusions du profil restent prioritaires.
+4. Avant de commencer, ouvre **Matériel à préparer**. Dans **Réglages du chrono**, choisis un départ à 3, 5, 10 ou 15 secondes. La voix est facultative et dépend des voix locales de l’appareil. Le mode silencieux coupe la voix et les bips.
+5. Pour une série, sélectionne la case de charge, puis utilise les touches − kg et + kg. Copier une série reporte la charge et les répétitions de la dernière série cochée sur la suivante. Coche-la quand elle est terminée.
+
+## Lire les résultats
+
+- **Force** indique le meilleur résultat par bloc et le volume par groupe principal. Le RIR est le nombre de répétitions encore possibles à la fin de la dernière série. La comparaison de répétitions utilise le même mouvement, le même type de bloc, la même méthode, la même charge, le même tempo enregistré et le même RIR. Les anciennes données sans RIR alimentent les records.
+- **Metcon** présente les temps d’effort et de récupération issus de « Tour terminé ». Sans mesure, le repos déclaré au bilan est identifié comme tel. L’écart est calculé par rapport au repos visé. Les durées cumulées utilisent les chronos des blocs réellement effectués.
+- **WOD repères** propose six tests de 12 min dans une séance de 35 min, ou un repère personnel depuis le détail d’une activité terminée. Les comparaisons portent sur le metcon. Conserve les mêmes consignes et les mêmes charges. Les séances partielles, les ajustements en cours de bloc détectés et les relevés incomplets sont écartés. Le contexte de la séance et la fatigue peuvent varier.
+- Pour un AMRAP, saisis tours et répétitions. Pour un For Time, termine le bloc au dernier tour et confirme le nombre de tours au bilan. En EMOM, E2MOM et E3MOM, mesure chaque passage. Le bilan donne priorité à la régularité des efforts.
+
+## Confidentialité
+
+Le code à six chiffres masque l’application sur ce navigateur au rechargement et au verrouillage manuel. Le stockage local reste en clair. Cette option ne remplace pas un contrôle d’accès au site. Le code est propre au navigateur et reste hors des sauvegardes.
+
+L’export chiffré est facultatif. Conserve séparément le mot de passe, nécessaire pour relire le fichier. L’export en clair est également disponible. Une invitation à sauvegarder apparaît après trois séances sans export. Les sauvegardes contiennent les résultats enregistrés, les favoris et le profil. Le chrono actif est exclu. Il n’y a pas de synchronisation automatique entre appareils. Ne publie jamais tes sauvegardes.
 
 ## Planifier sa progression
 
@@ -37,7 +54,7 @@ La cible varie selon l’objectif hebdomadaire de trois ou quatre séances, la s
 - En EMOM, E2MOM et E3MOM, utilise « Tour terminé » dès la fin de chaque effort. Le bouton indique le repos disponible, sans interrompre le chrono. Après trois mesures consécutives du même côté de la cible (au minimum un passage par mouvement pour un EMOM), le coach peut proposer un réglage si l’écart est suffisant et qu’il reste un tour. Les modifications nécessitent un choix de ta part. Tu peux conserver le volume ou le personnaliser.
 - Le bilan permet de renseigner la difficulté et le repos moyen. Dans « Activité », « Renseigner mon ressenti » complète les données. « Adapter cette séance » crée une nouvelle proposition. « Refaire à l’identique » réutilise la prescription enregistrée. Les éventuels changements intervenus au cours du bloc figurent dans son compte rendu.
 
-## Essayer la séance
+## Pendant la séance
 
 Utilise le site depuis ton navigateur ou son raccourci installé.
 
@@ -59,6 +76,6 @@ Les séances enregistrées en V1 conservent leur structure d’origine. Conserve
 
 ## Fichiers
 
-Cette version utilise HTML, CSS et JavaScript sans étape de compilation. Pour un hébergement ultérieur, conserve les fichiers à la racine du dossier et sers-les en HTTPS pour l’installation et la mise en cache. Ce dossier ne contient ni sauvegarde personnelle ni mécanisme d’authentification.
+Cette version utilise HTML, CSS et JavaScript sans étape de compilation. Pour un hébergement ultérieur, conserve les fichiers à la racine du dossier et sers-les en HTTPS pour l’installation et la mise en cache. Ce dossier ne contient aucune sauvegarde personnelle. La reprise automatique est prévue à adresse identique et en dehors du fichier d’essai.
 
 La police Inter est fournie sous licence SIL Open Font License, reproduite dans OFL.txt.

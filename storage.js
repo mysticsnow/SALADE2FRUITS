@@ -1,5 +1,8 @@
-// Les versions publiées avant la V4 restent en lecture seule.
-const KEY='s2f.app.v4', PREVIOUS_KEY='s2f.app.v2', V1_KEY='s2f.app.v1';
+// Le fichier autonome et le site installé ont des stockages distincts.
+const TRIAL_BUILD=typeof location!=='undefined'&&location.protocol==='file:';
+const KEY=TRIAL_BUILD?'s2f.app.v5.preview':'s2f.app.v5';
+const V4_KEY='s2f.app.v4',PREVIOUS_KEY='s2f.app.v2',V1_KEY='s2f.app.v1';
+const lastRead=new WeakMap();
 function parseState(raw){
  const value=JSON.parse(raw);
  if(!value||!['history','saved','gear','except','liked','rare'].every(k=>Array.isArray(value[k]))||
@@ -45,8 +48,8 @@ function appendHistory(value,previous){
  if(changed)value.legacyIds=Array.from(seen);
  return {count,changed}
 }
-function readLocalState(storage){
- const raw=storage.getItem(KEY);
+function earlierState(storage){
+ const raw=storage.getItem(V4_KEY);
  const value=raw===null?null:parseState(raw);
  const v2=storage.getItem(PREVIOUS_KEY),v1=storage.getItem(V1_KEY);
  if(v2===null&&v1===null)return {value:value||init(),count:0,legacy:false};
@@ -76,10 +79,39 @@ function readLocalState(storage){
  prior.legacyIds=prior.history.map(h=>h.id);
  return {...legacy,value:prior,count:prior.history.length,first:true,changed:true}
 }
+
+function readLocalState(storage){
+ const raw=storage.getItem(KEY);
+ const value=raw===null?null:parseState(raw);
+ lastRead.set(storage,raw);
+ if(TRIAL_BUILD)return {value:value||init(),count:0,legacy:false};
+ const hasV4=storage.getItem(V4_KEY)!==null;
+ if(!hasV4&&storage.getItem(PREVIOUS_KEY)===null&&storage.getItem(V1_KEY)===null)
+  return {value:value||init(),count:0,legacy:false};
+ let old;
+ try{old=earlierState(storage)}catch(err){
+  if(value)return {value,count:0,unreadable:true,legacy:true};
+  throw err
+ }
+ const meta={legacy:true,source:hasV4?'V4.1':old.source,key:hasV4?V4_KEY:old.key};
+ // Une séance terminée depuis un ancien onglet n’est lue qu’une seule fois.
+ if(value)return {...meta,value,...appendHistory(value,old.value)};
+ const next=old.value;
+ if(next.active&&(!next.active.draft||!next.plan?.blocks?.length))throw Error('Séance en cours incomplète.');
+ next.legacyIds=next.history.map(h=>h.id);
+ delete next.previewHidden;
+ return {...meta,value:next,count:next.history.length,first:true,changed:true}
+}
 function saveLocalState(storage,value){
  const serialized=JSON.stringify(value);
+ const current=storage.getItem(KEY);
+ if(lastRead.has(storage)&&lastRead.get(storage)!==current&&current!==serialized){
+  const error=new Error('Un autre onglet a modifié les données. Préserve ton travail avant de recharger la page.');
+  error.conflict=true;throw error
+ }
  storage.setItem(KEY,serialized);
- if(storage.getItem(KEY)!==serialized)throw Error('Écriture locale non confirmée.')
+ if(storage.getItem(KEY)!==serialized)throw Error('Écriture locale non confirmée.');
+ lastRead.set(storage,serialized)
 }
 
 // Vérifier les éléments nécessaires à l’affichage et au calcul avant confirmation.
@@ -110,13 +142,33 @@ function checkBackup(a){
  };
  check(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.saved));
  config(a.config);a.saved.forEach(validPlan);
+ check(new Set(a.history.map(h=>h.id)).size===a.history.length);
  for(const h of a.history){
   check(typeof h.title==='string'&&dateOk(h.date)&&h.used.every(exercise)&&Number.isFinite(h.min)&&h.min>=0);
   if(!h.box){
    validPlan(h.plan);
+   for(const [uid,marks] of Object.entries(h.splits||{})){
+    const b=h.plan.blocks.find(b=>b.uid===uid);
+    if(!b||!Object.keys(marks||{}).length)continue;
+    const span=intervalLength(b);
+    check(span>0&&Object.entries(marks).every(([i,v])=>int(+i)&&+i<Math.ceil(b.mins*60/span)&&int(v)&&v<span))
+   }
+   for(const snapshots of Object.values(h.splitSnapshots||{})){
+    check(snapshots&&Object.values(snapshots).every(moves=>Array.isArray(moves)&&moves.every(m=>exercise(m.id)&&int(m.n)&&m.n>0)))
+   }
+   for(const [i,row] of Object.entries(h.feedback||{})){
+    check(int(+i)&&row&&typeof row==='object');
+    if(row.rest!=null){
+     const b=h.plan.blocks[+i];
+     check(b&&int(row.rest)&&row.rest<intervalLength(b))
+    }
+   }
    if(h.log!=null)check(Array.isArray(h.log)&&h.log.every(x=>int(x.i)&&x.i<h.plan.blocks.length&&Number.isFinite(x.seconds)&&x.seconds>=0));
    if(h.changes!=null)check(Array.isArray(h.changes)&&h.changes.every(x=>x&&Number.isFinite(x.seconds)&&Array.isArray(x.from)&&Array.isArray(x.to)));
    setData(h.sets);Object.values(h.perBlock||{}).forEach(setData);
+   for(const [i,score] of Object.entries(h.wodScores||{})){
+    check(int(+i)&&h.plan.blocks[+i]?.kind==='m'&&score&&(score.rounds==null||int(score.rounds))&&int(score.reps))
+   }
    h.sets??={}
   }
  }

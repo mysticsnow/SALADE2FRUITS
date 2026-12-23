@@ -252,12 +252,38 @@ function normalizeIntervals(p,adapt){
  }
  p.timingNote='Ancien format ajusté pour avoir des tours complets. La durée totale et les résultats d’origine sont conservés.'
 }
+// Les consignes d’un ancien entraînement ne doivent pas écarter les restrictions actuelles.
+function replayConfig(source){
+ const c={...defaults(),...source};
+ const r=db.readiness?.date===day()?db.readiness:null;
+ const current=db.plan?.day===day()?db.plan.c:null;
+ if(current){
+  c.off=uniq([...c.off,...(current.off||[])]);
+  c.sore=uniq([...c.sore,...(current.sore||[])]);
+  c.quiet||=!!current.quiet;c.noJump||=!!current.noJump;
+  if(current.technical===false)c.technical=false;
+  if(current.rope===false)c.rope=false
+ }
+ if(r){
+  c.gentle=r.sleep===0||r.drive===0||r.comfort==='pain';
+  c.energy=r.energy;c.boxSoon=!!r.boxSoon;
+  c.sore=uniq([...c.sore,...(r.sore||[])]);
+  if(c.gentle||!c.energy)c.technical=false;
+  if(r.comfort==='pain')c.noJump=true
+ }
+ if(current?.boxSoon)c.boxSoon=true;
+ return c
+}
+function verifyReplay(p){
+ const blocked=p.blocks.find(b=>b.moves.some(m=>!eligible(E(m.id),p.c))||((b.kind==='r'||b.type==='run')&&!canRun(p.c)));
+ if(blocked)throw Error('Le bloc « '+blockName(blocked)+' » est incompatible avec ton matériel ou tes contraintes du jour. Vérifie ton bilan et tes réglages.');
+}
 function calibratedRepeat(source,reference=false){
  const p=clone(source);
- p.c=setDifficulty({...defaults(),...p.c,intensity:'auto'});
+ p.c=setDifficulty({...replayConfig(p.c),intensity:'auto'});
  p.day=day();
  normalizeIntervals(p,true);
- if(p.blocks.some(b=>b.moves.some(m=>!eligible(E(m.id),p.c))))throw Error('Un exercice est indisponible dans ton profil. Personnalise la séance avant de la relancer.');
+ verifyReplay(p);
  for(const b of p.blocks){
   identify(b);
   if(b.lock&&!reference)continue;

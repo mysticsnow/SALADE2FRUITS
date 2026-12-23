@@ -27,7 +27,7 @@ const duration=n=>n<60?Math.round(n)+' min':Math.floor(n/60)+' h'+(n%60?' '+pad(
 const formatDate=(s,o={weekday:'short',day:'numeric',month:'short'})=>new Date(s+'T12:00:00').toLocaleDateString('fr-FR',o);
 const stats=a=>`<div class="stats">${a.map(([v,t])=>`<div><div class="stat">${v}</div><small>${t}</small></div>`).join('')}</div>`;
 let db=init(),screen='home',state={},localOK=true,timer=null,draft={},toastId;
-let readBlocked=false,migration=null;
+let readBlocked=false,migration=null,saveIssue='';
 try{
  migration=readLocalState(localStorage);
  db=migration.value;
@@ -37,16 +37,23 @@ try{
 }
 function save(){
  if(readBlocked)return false;
- try{saveLocalState(localStorage,db);localOK=true;return true}
- catch{localOK=false;toast('Sauvegarde locale indisponible. Exporte tes données avant de quitter.');return false}
+ try{saveLocalState(localStorage,db);saveIssue='';localOK=true;return true}
+ catch(err){
+  const msg=err.conflict?err.message:'Sauvegarde locale indisponible. Libère de l’espace ou exporte tes données avant de quitter.';
+  if(msg!==saveIssue)toast(msg);
+  saveIssue=msg;localOK=false;return false
+ }
 }
 function transferNotice(){
- if(!migration||!localOK)return '';
- if(migration.unreadable)return '<p class="wrong">Impossible de lire la copie antérieure. Tes données V4.1 restent accessibles.</p>';
- if(!migration.count&&!migration.first)return '';
- const n=migration.count;
- const status=n?(n===1?'1 séance récupérée':n+' séances récupérées')+' depuis la '+migration.source+'.':'Profil '+migration.source+' récupéré.';
- return `<div class="info transfer" role="status"><div class="grow"><b>${status}</b><small>La copie d’origine reste dans ce navigateur.</small></div>${icon('dismissMigration','close','Fermer le message')}</div>`
+ if(!TRIAL_BUILD){
+  if(!migration||!localOK)return '';
+  if(migration.unreadable)return '<p class="wrong">La copie antérieure est illisible. Tes données V5.1 restent accessibles.</p>';
+  if(!migration.first&&!migration.count)return '';
+  const count=migration.count;
+  return `<div class="v5preview"><span><b>V5.1</b> ${count===0?'Profil repris':count+' séance'+(count===1?' reprise':'s reprises')} depuis la ${migration.source}. La copie précédente est conservée.</span>${icon('five-dismiss','close','Masquer','flat',17)}</div>`
+ }
+ if(db.history.length||db.active||db.previewHidden)return '';
+ return `<div class="v5preview"><span><b>V5.1 · Essai</b> Historique séparé</span>${btn('restore','Importer la V4.1','v5import')}${icon('five-dismiss','close','Masquer','flat',17)}<input type="file" id="import" accept=".json,application/json" hidden></div>`
 }
 function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',3700)}
 function show(t,html){modal.innerHTML=`<div class="inside"><div class="bar"><h2>${esc(t)}</h2>${icon('close','close','Fermer')}</div>${html}</div>`;if(!modal.open)modal.showModal();modal.scrollTop=0;if(timer&&!timer.waiting){modal.querySelector('.bar h2').insertAdjacentHTML('beforeend','<small id="modalTime" class="num"></small>');tick(true)}}
@@ -55,9 +62,15 @@ const brand=()=>btn('go:home','<img src="mark.svg" alt=""><span>SALADE<span clas
 const roots={home:'Accueil',program:'Programme',activity:'Activité',profile:'Profil'};
 function shell(html,title='',wide=false){
  const main=screen in roots, nav=main?`<nav class="nav">${Object.entries(roots).map(([k,t])=>btn('go:'+k,I(k,24)+t,k===screen?'active':'')).join('')}</nav>`:'';
- root.innerHTML=`<div class="shell ${main?'root':''}"><header class="top">${main?brand()+nav+(screen==='activity'?icon('box','plus','Ajouter une séance en box','round'):btn('go:profile',esc(db.name[0]?.toUpperCase()||'M'),'avatar','Profil')):icon('back','back','Retour')+brand()+'<span style="width:28px"></span>'}</header><main class="${wide?'':'content'}">${readBlocked?'<p class="wrong">Données locales inaccessibles. Aucune sauvegarde n’a été écrasée. Vérifie le stockage du navigateur et recharge la page.</p>':!localOK?'<p class="wrong">Sauvegarde impossible. Exporte tes séances avant de quitter cette page.</p>':''}${title?`<h1>${title}</h1>`:''}${html}</main></div>`;
+ root.innerHTML=`<div class="shell ${main?'root':''}"><header class="top">${main?brand()+nav+(screen==='activity'?icon('box','plus','Ajouter une séance en box','round'):btn('go:profile',esc(db.name[0]?.toUpperCase()||'M'),'avatar','Profil')):icon('back','back','Retour')+brand()+'<span style="width:28px"></span>'}</header><main class="${wide?'':'content'}">${readBlocked?'<p class="wrong">Données locales inaccessibles. Aucune sauvegarde n’a été écrasée. Vérifie le stockage du navigateur et recharge la page.</p>':!localOK?'<p class="wrong">'+esc(saveIssue||'Sauvegarde impossible.')+'</p>':''}${title?`<h1>${title}</h1>`:''}${html}</main></div>`;
 }
 function newPlan(c=db.config,old=null,part=''){
+ const r=db.readiness;
+ if(c===db.config&&r?.date===day()){
+  c={...c,sore:r.sore,boxSoon:r.boxSoon,fresh:r.fresh,energy:r.energy,gentle:r.sleep===0||r.drive===0||r.comfort==='pain'};
+  if(c.gentle||!r.energy){c.focus='basic';c.technical=false}
+  if(r.comfort==='pain'){c.noJump=true;c.run='off'}
+ }
  const p=propose(c,old,part);db.plan=p;save();return p
 }
 function todayPlan(){
@@ -71,14 +84,20 @@ function home(){
  const p=todayPlan(),week=db.history.filter(h=>h.date>=monday()&&h.date<=day()),num=week.filter(h=>!h.box&&!h.partial).length;
  const resume=!!db.active, label=p?(p.c.mode==='auto'?'Hybride':modes[p.c.mode]):'';
  shell(`${transferNotice()}<div class="homewide"><section>${p?`<div class="hero"><img class="bell" src="bell.png" alt=""><div class="maintext"><span class="kicker">${resume?'En cours':'Séance du jour'}</span><h2>${esc(p.title).replace(' &amp; ','<br>&amp; ')}</h2><div class="flex">${I('clock',18)} ${timeLabel(p)} · ${label}</div></div>${btn(resume?'resume':'go:plan',I('play',20)+(resume?'Reprendre':'Commencer'),'primary')}${btn(resume?'abandon':'go:setup',I(resume?'close':'config')+(resume?'Quitter la séance':'Personnaliser'),'plain')}</div>`:`<div class="panel">Ajuste les contraintes pour composer ta séance.${btn('go:setup','Personnaliser','primary gap')}</div>`}
+ ${!resume?readinessCard():''}
  ${p?goalCard(p.c):''}
  ${!resume?linkRow('go:program','Cycle · '+weekInfo().name,'Semaine '+weekInfo().week+' sur 6 · '+weekInfo().done+' / '+db.goal+' séances maison','program'):''}
  ${!resume&&localReference()?`<div class="refLink">${linkRow('template','Jour 2 recalibré','4 départs en force · 6 tours d’E2MOM · 9 min de renfo','chart')}</div>`:''}
  ${p?`<details class="gap"><summary>${I('chart')} Pourquoi cette séance ?</summary><p>${esc(p.reason)}</p><small>${p.blocks.map(b=>esc(b.title)+' · '+b.mins+' min').join(' / ')}</small></details>`:''}
- </section><section class="side"><h2>Cette semaine</h2>${stats([[num+'/'+db.goal,'Maison'],[week.filter(h=>h.box).length,'Box'],[duration(week.reduce((v,h)=>v+h.min,0)),'Durée']])}
+ </section><section class="side"><div class="v5side"><span class="kicker">Cycle · semaine ${weekInfo().week} / 6</span><h2>Cette semaine</h2>
+ <div class="v5week">${Array.from({length:7},(_,i)=>{const d=plus(i,monday()),w=week.filter(h=>h.date===d);return btn('five-day:'+d,'<span>'+'LMMJVSD'[i]+'</span><b>'+(w.length?I('check',16):+d.slice(-2))+'</b>',(w.length?'done ':'')+(d===day()?'today':''),formatDate(d)+' · '+w.length+' séance(s)')}).join('')}</div>${stats([[num+'/'+db.goal,'Maison'],[week.filter(h=>h.box).length,'Box'],[duration(week.reduce((v,h)=>v+h.min,0)),'Durée']])}
+ </div>
+ ${linkRow('five-progress','Ma progression','Force, records et temps de repos','chart')}
+ ${linkRow('go:tests','WOD repères','6 tests à essayer et à comparer','clock')}
+ ${backupReminder()}
  ${btn('box','Ajouter une séance en box<span class="orange">'+I('add',26)+'</span>','row border big')}${db.history.length?`<h2>Dernière activité</h2>${entry(db.history[0])}`:''}
  ${linkRow('favorites','Mes séances favorites',db.saved.length?db.saved.length+' enregistrée(s)':'','heart')}
- ${benchmarks()}</section></div>`,`Bonjour ${esc(db.name)}<span class="orange">.</span>`,true)
+ ${benchmarks()}</section></div>`,`${db.name==='Athlète'?'Ma séance':'Bonjour '+esc(db.name)}<span class="orange">.</span>`,true)
 }
 function setup(){
  const c={...defaults(),...(db.plan?.anchor?db.config:db.plan?.c||db.config)};
@@ -100,7 +119,7 @@ function setup(){
 
  ${sel('format',arrMap(formats),c.format,'Format du WOD')}${sel('method',arrMap(Object.keys(methods)),c.method,'Méthode de musculation')}${inp('rest','Repos entre séries (s)',c.rest,'min="15" max="240" required')}
  <div>${sw('noJump','Sans saut',c.noJump)}${sw('quiet','Mode silencieux',c.quiet,'Sans saut ni bip')}${sw('technical','Mouvements techniques',c.technical)}</div>
- <div><h3>Zones à ménager</h3>${checks('sore',groups,c.sore)}</div>
+ ${sw('fresh','Varier les mouvements',c.fresh!==false,'Évite les exercices d’hier si possible.')}<div><h3>Zones à ménager</h3>${checks('sore',groups,c.sore)}</div>
  <div><h3>Matériel indisponible aujourd’hui</h3>${checks('off',Object.fromEntries(db.gear.map(k=>[k,gear[k]])),c.off)}</div>
  ${sw('remember','Mémoriser mes préférences',false,'Durée, intensité, dominante, formats et repos. Les séances à thème unique restent sur demande.')}
  </div></details><div class="gap">${submit('Générer ma séance','shuffle')}</div></form>`,'Personnaliser');syncSetup();
@@ -108,11 +127,13 @@ function setup(){
 function readConfig(fd){
  const c=defaults();
  for(const k in c)c[k]=Array.isArray(c[k])?fd.getAll(k):typeof c[k]==='boolean'?fd.has(k):typeof c[k]==='number'?Number(fd.get(k)):fd.get(k);
+ c.fresh=fd.has('fresh');
  if(c.run==='off')c.extra=false;
  if(['strength','muscle'].includes(c.mode))c.intent='auto';
  if(['wod','cardio','muscle'].includes(c.mode))c.focus='auto';
  if(['complex','skill'].includes(c.focus))c.method='Auto';
  if(c.mode==='auto'&&c.energy===0)c.level=0;
+ if(db.readiness?.date===day())c.gentle=db.readiness.sleep===0||db.readiness.drive===0||db.readiness.comfort==='pain';
  const p=propose(c);
  if(fd.get('finType'))p.blocks.push(finFromForm(p,fd));
  db.plan=p;save();

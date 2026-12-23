@@ -1,7 +1,8 @@
 
-const screens={home,setup,plan:renderPlan,finish:renderFinish,profile,activity,program,muscles,library,box};
+const screens={home,tests,setup,plan:renderPlan,finish:renderFinish,profile,activity,program,muscles,library,box};
 function render(){screens[screen]()}
 function go(k,s={},replace=false){
+ if(masked)return;
  closeModal();
  if(db.active&&['plan','setup'].includes(k)){toast('Reprends ou termine ta séance en cours.');k='home'}
  if(k==='finish'&&!db.active?.review)k='home';
@@ -12,6 +13,7 @@ function go(k,s={},replace=false){
  render()
 }
 window.onpopstate=e=>{
+ if(masked)return;
  if(timer){pauseTime();stopTime()}
  const v=e.state||{};go(screens[v.k]?v.k:'home',v.s||{},true)
 };
@@ -23,7 +25,9 @@ function warn(t){
  }else toast(t)
 }
 function handle(a){
+ if(masked)return;
  let [key,v,j,k]=a.split(':'),i=+v,p=plan(),b=p?.blocks[i];
+ if(key.startsWith('five-'))return fiveAction(key,v);
  if(key.startsWith('plan-'))return coachAction(key,i,+j,k);
  if(key.startsWith('v-'))return vAction(key,i,+j,+k);
  switch(key){
@@ -49,7 +53,7 @@ function handle(a){
   case 'warm':case 'cool':begin({kind:'x',title:key==='warm'?'Échauffement':'Retour au calme',moves:[],mins:key==='warm'?5:3,note:key==='warm'?'Marche active et mobilité, puis répétition des premiers mouvements à vide.':'Marche douce et respiration régulière.'});break;
   case 'resume':if(db.active.review)go('finish');else begin(null,true);break;
   case 'pause':if(countdown){countdown=0;timer.since=Date.now()}else if(timer.since)pauseTime();else{audioReady();timer.since=Date.now();wake()}tick(true);break;
-  case 'sound':if(plan().c.quiet)return toast('Mode silencieux activé pour cette séance.');db.sound=!db.sound;save();audioReady();beep();drawTimer();break;
+  case 'sound':if(plan().c.quiet)return toast('Mode silencieux activé pour cette séance.');db.sound=!db.sound;if(!db.sound)window.speechSynthesis?.cancel();save();audioReady();beep();drawTimer();break;
   case 'exit':if(timer.free){advance(false);break}
     if(countdown){countdown=0;tick(true)}
     pauseTime();show('Séance en pause',btn('continue','Reprendre','primary')+btn('partial','Passer au bilan','secondary gap')+btn('later','Reprendre plus tard','plain gap')+btn('abandon','Quitter sans enregistrer','plain rust'));break;
@@ -82,7 +86,6 @@ function handle(a){
    invalidate();closeModal();filterLib();break;
   case 'backup':backup();break;
   case 'backupLegacy':backup(true);break;
-  case 'dismissMigration':migration.count=0;migration.first=false;$('.transfer')?.remove();break;
   case 'restore':{
    if(db.active)return toast('Reprends ou termine ta séance avant une restauration.');
    const input=$('#import');input.value='';input.click();break
@@ -101,6 +104,7 @@ document.addEventListener('click',e=>{
 
  if(action)try{handle(action)}catch(err){console.error(err);warn(err.message)}
 });
+document.addEventListener('focusin',e=>{if(e.target.name==='kg')lastWeight=e.target});
 document.addEventListener('input',e=>{
  const t=e.target,f=t.form;
  if(t.name==='finMins')syncFields(t);
@@ -111,14 +115,17 @@ document.addEventListener('input',e=>{
  if(t.id==='findLib')filterLib();
  if(t.name==='moves')updateBox(t);
  if(t.name==='groups')t.dataset.manual='1';
- if(f?.id==='finish'){const fd=new FormData(f);Object.assign(draft,{feedback:extractFeedback(fd,plan()),notes:fd.get('notes'),partial:fd.get('status')==='part',rounds:roundScore(fd),reps:+fd.get('reps'),rpe:+fd.get('rpe')});save()}
+ if(f?.id==='finish'){const fd=new FormData(f);Object.assign(draft,{wodScores:readWodScores(fd,plan(),draft),feedback:extractFeedback(fd,plan()),notes:fd.get('notes'),partial:fd.get('status')==='part',rounds:roundScore(fd),reps:+fd.get('reps'),rpe:+fd.get('rpe')});save()}
 });
 document.addEventListener('change',e=>{
  const t=e.target;
  syncFields(t);
  if(t.name==='run'){$('#runpanel').hidden=t.value==='off';if(t.value==='off'){t.form.elements.runMin.value=8;t.form.elements.meters.value=''}}
  if(t.id==='sound'){db.sound=t.checked;save()}
- if(t.id==='import')restore(t.files[0]);
+ if(t.id==='import')readFile(t.files[0]);
+ if(t.form?.id==='fruit'&&t.name==='load'&&validKg(+t.value)){
+  const el=modal.querySelector('#trialResults');if(el)el.innerHTML=trialList(fruitBlock(+t.form.dataset.i,+t.value))
+ }
  if(['pref','mat','group'].includes(t.name))filterLib();
  if(t.name==='period'||t.name==='musclePeriod'){state.days=+t.value;render()}
  if(t.name==='exercise'){state.id=+t.value;render()}
@@ -127,7 +134,17 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target,fd=new FormData(f);
  try{
+  if(masked&&f.id!=='unlock')return;
   switch(f.id){
+   case 'unlock':case 'privacy':authSubmit(f,fd);break;
+   case 'readiness':applyReady(fd);break;
+   case 'timerPrefs':db.delay=+fd.get('delay');db.voice=fd.has('voice');db.sound=fd.has('sound')||db.voice;save();closeModal();render();break;
+   case 'fruit':prepareTest(+f.dataset.i,+fd.get('load'));break;
+   case 'pinTest':{
+    const h=db.history.find(h=>h.id===+f.dataset.id),name=fd.get('label').trim();
+    if(!name)throw Error('Indique un nom pour ce WOD.');
+    h.testName=name;save();customView(h.id);break
+   }
    case 'cycleDate':planDate(fd);break;
    case 'coachEdit':acceptOffer(fd);break;
    case 'setup':readConfig(fd);break;
@@ -149,5 +166,5 @@ window.addEventListener('pagehide',persistTimer);
 document.addEventListener('visibilitychange',()=>{if(timer&&!timer.waiting){if(document.hidden)persistTimer();else{wake();tick(true)}}});
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 try{history.replaceState({k:'home'},'')}catch{}
-home()
+if(needsPin())lockScreen();else home()
 
