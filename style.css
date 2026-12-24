@@ -310,3 +310,90 @@ summary:after{flex-shrink:0}
 .v5week .today b{outline-offset:1px}
 .v5volume b,.v5pair b,.v5week b{font-variant-numeric:tabular-nums}
 
+
+/* Programme et temps limites */
+.week52{margin-bottom:28px}
+.week52 .kicker{color:var(--rust)}
+.week52 h2,.restHome52 h2{margin:8px 0 4px;font-size:1.75rem}
+.slots52{margin:17px 0 10px;border-block:1px solid var(--line)}
+.slot52{display:flex;width:100%;text-align:left;gap:12px;padding:14px 6px;min-height:77px;justify-content:space-between}
+.slot52+.slot52{border-top:1px solid var(--line)}
+.slot52 .grow>b{display:inline-block;font-size:1.04rem;line-height:1.28}
+.slot52 .grow small{margin-top:4px;font-size:.83rem;line-height:1.35}
+.slot52 em{display:inline-block;color:var(--rust);font-size:.75rem;font-weight:700;font-style:normal;margin-inline-start:6px}
+.date52{display:grid;place-items:center;min-width:47px;min-height:53px;padding:5px;border-radius:12px;background:#edf2f7}
+.date52 b{font-size:1.16rem;font-variant-numeric:tabular-nums}
+.date52 small{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.chosen52 .date52,.chosen52 .date52 small{color:white;background:var(--blue)}
+.complete52 .date52,.complete52 .date52 small{color:#145c4f;background:#def6eb}
+.complete52 svg{stroke:#156d58}
+.len52{font-size:.85rem;white-space:nowrap;letter-spacing:-.03em;font-weight:600}
+.rest52{display:flex;align-items:center;gap:8px;margin:12px 0;color:var(--muted)}
+.quick52{margin-bottom:16px}
+.restHome52{background:var(--soft);padding:22px;border-radius:20px}
+.raceStop52{background:var(--rust);border-radius:11px;color:white;font-weight:700;letter-spacing:-.02em}
+.race52{padding:17px 15px;border-radius:15px;background:#eff4f9;margin-block:12px}
+.race52 .line{flex-wrap:wrap}
+.race52 .line strong{font-size:1.08rem}
+.race52>b{font-size:.96rem;display:block;margin-bottom:5px}
+.raceTime52{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 7px;align-items:end}
+.raceTime52 b{display:block;font-variant-numeric:tabular-nums;font-size:clamp(1.05rem,5vw,1.42rem);margin-top:3px}
+.raceTime52 span:last-child b{color:var(--rust)}
+.raceBar52{height:7px;background:#ffb38f;overflow:hidden;border-radius:5px;margin:12px 0 15px}
+.raceBar52 i{display:block;height:100%;background:var(--blue)}
+.slot52:focus-visible,.slot52:hover{background:#f5f8fb}
+@media(max-width:425px){.slot52{gap:7px;padding-inline:0}.date52{min-width:40px}.slot52 .grow>b{font-size:.98rem}.slot52 em{display:block;margin:2px 0 0}.slot52 .grow small,.raceTime52 small{font-size:.79rem}.len52{font-size:.79rem}.race52{padding:14px 11px}}
+@media(max-width:360px){.slot52{gap:6px}.slot52 .grow>b{font-size:.92rem}.slot52 .grow small{font-size:.77rem}.slot52 svg{width:15px}.race52 small{font-size:.78rem}}
+
+
+/* Largeurs et espacements des contrôles de séance. */
+.hero .maintext{width:63%}
+.hero h2{overflow-wrap:break-word}
+.hero .bell{width:49%;right:-6%;top:6%}
+.hero .art52{width:34%;position:absolute;right:4%;top:12%;color:var(--blue)}
+.art52 .accent52{stroke:var(--orange)}
+.hero .maintext .flex{line-height:1.28}
+.weekView{scroll-margin-top:16px}
+.week52{margin-bottom:4px}
+.track52{display:flex;gap:4px;margin-top:18px}
+.track52 i{height:5px;border-radius:4px;background:var(--soft);flex:1}
+.track52 .isDone{background:#187962}
+.slots52{margin-top:5px;border-top:0}
+.week52 .date52{flex-shrink:0}
+.program52,.under52{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+.under52{gap:0}
+.program52>div,.under52>section{min-width:0}
+.weekView .cycleTrack small{white-space:nowrap;letter-spacing:-.02em}
+.strip.guided52{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
+.strip.guided52 button{display:flex;flex-direction:row;gap:7px;justify-content:space-between;padding:11px 10px;text-align:left;overflow-wrap:normal;min-height:44px}
+.strip.guided52 button:nth-child(odd):last-child{grid-column:1/-1}
+.strip.guided52 button b{flex-shrink:0}
+.doneRace52{padding:10px 12px;color:#175e51;background:#e7f6f1;font-weight:650;border-radius:9px}
+.race52 .line small{font-weight:600}
+.race52+label{margin-top:14px}
+@media(min-width:530px) and (max-width:899px){
+ .hero .maintext{width:59%}.hero .bell{width:46%;top:4%;max-height:225px;object-fit:contain;right:-1%}
+ .hero .art52{max-width:185px;top:7%;right:5%}
+}
+@media(min-width:900px){
+ .hero .maintext{width:58%}.hero .bell{width:51%;right:-4%;top:3%;max-height:268px;object-fit:contain}
+ .hero h2{font-size:clamp(2rem,3.55vw,2.7rem);line-height:1.06}
+ .hero .art52{width:36%;right:5%;top:10%}
+ .program52,.under52{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(32px,5vw,68px);align-items:start}
+ .program52 .slot52{min-height:86px}
+ .program52 .week52 h2{margin-block:9px}
+ .program52 .week52 .small{font-size:.94rem}
+ .program52 .phaseList{display:none}
+ .under52{margin-top:36px;border-top:1px solid var(--line)}
+}
+@media(max-width:390px){
+ .hero .maintext{width:65%}.hero .bell{width:47%;right:-6%;top:9%}
+ .strip.guided52 button{font-size:.8rem;padding:10px 6px;gap:5px}
+ .weekView .cycleTrack small{font-size:.76rem}
+ .hero .art52{right:2%;top:15%}
+}
+@media(max-width:350px){
+ .strip.guided52 button{flex-direction:column;justify-content:center;text-align:center;padding:8px 4px;gap:4px}
+ .hero h2{font-size:1.36rem}
+}
+

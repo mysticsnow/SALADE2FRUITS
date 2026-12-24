@@ -134,6 +134,8 @@ function setupGuide(b,i,live,done){
  const split=best?`${E(best.id).name} · ${Math.ceil(best.n/2)} + ${Math.floor(best.n/2)}${sides(best)>1?' par côté':''} si besoin.`:'Privilégie des répétitions propres et régulières.';
  return `<div class="pacing"><div class="line"><strong>${name}</strong><small>Repères estimés</small></div>
  <div class="guidePair"><b>${targets[0]}</b><b>${targets[1]}</b></div>
+ ${againstClock(b)?'<small>Termine toute la liste puis touche « J’ai terminé ». Le chrono se fige dès cet appui.</small>':''}
+ ${b.raceNote?'<p class="small">'+esc(b.raceNote)+'</p>':''}
  <details><summary>Stratégie et variantes</summary><p>${strategy} ${esc(split)}</p>
  <small>Limite probable</small><p>${limiter}${parts.length>1?' et prise':''}</p>
  <small>Charge</small><p>${esc(load)}</p>
@@ -157,5 +159,6 @@ function adaptWithStyle(b,c){
  b.level=cap(c.energy+c.level-1,0,2);
  delete b.reference;
  adaptMetcon(b,c);
- applyStyle(b,c)
+ applyStyle(b,c);
+ calibrateRace(b,c)
 }

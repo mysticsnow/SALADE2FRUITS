@@ -57,7 +57,7 @@ function exportCopy(){
 function downloadExport(text,suffix,current=true){
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
- a.download='SALADE2FRUITS-V5.1-'+suffix+day()+'.json';
+ a.download='SALADE2FRUITS-V5.2.1-'+suffix+day()+'.json';
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
  if(current){db.lastExport=Date.now();save()}
 }

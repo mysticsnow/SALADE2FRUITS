@@ -213,6 +213,7 @@ function fitTask(b,c){
 }
 function adaptMetcon(b,c){
  if(intervalLength(b)){fitTask(b,c);return}
+ if(againstClock(b))return;
  const prev=recentBlocks('m').find(x=>x.b.title===b.title&&(x.response.feel||x.response.effort));
  if(!prev)return;
  const r=prev.response,dir=r.feel>=4||r.effort>=9?-1:r.feel&&r.feel<=2||r.effort&&r.effort<=6?1:0;
@@ -275,11 +276,12 @@ function replayConfig(source){
  return c
 }
 function verifyReplay(p){
+ if(p.routine==='cardio'&&(p.place==='run'&&p.c.noJump||p.c.sore.some(g=>['gl','qu','ha','ca','en'].includes(g))))throw Error('Cette séance cardio est incompatible avec tes contraintes du jour.');
  const blocked=p.blocks.find(b=>b.moves.some(m=>!eligible(E(m.id),p.c))||((b.kind==='r'||b.type==='run')&&!canRun(p.c)));
  if(blocked)throw Error('Le bloc « '+blockName(blocked)+' » est incompatible avec ton matériel ou tes contraintes du jour. Vérifie ton bilan et tes réglages.');
 }
 function calibratedRepeat(source,reference=false){
- const p=clone(source);
+ const p=clone(source);delete p.suggested;
  p.c=setDifficulty({...replayConfig(p.c),intensity:'auto'});
  p.day=day();
  normalizeIntervals(p,true);
@@ -294,10 +296,13 @@ function calibratedRepeat(source,reference=false){
    recoveryDose(b,p.c)
   }
   if(b.kind==='m'){
-   adaptWithStyle(b,p.c)
+   if(againstClock(b)){
+    if(p.c.light&&!source.c.light)b.moves.forEach(m=>{m.n=Math.max(1,Math.floor(m.n*.8))});
+    calibrateRace(b,p.c)
+   }else adaptWithStyle(b,p.c)
   }
  }
- p.reason='Séance recalibrée à partir des séries enregistrées et des temps de récupération disponibles.';
+ p.reason='Séance recalibrée à partir des séries, des temps de récupération et des marges au chrono disponibles.';
  p.anchor=reference;return p
 }
 function referencePlan(){
@@ -336,7 +341,7 @@ function intervalNote(b){
  const work=measureWork(b),rest=intervalLength(b)-b.goalWork;
  return `<div class="workEstimate"><span><small>Effort visé</small><b>${b.goalWork} s</b></span><span><small>Repos visé</small><b>${rest} s</b></span><span><small>Effort estimé</small><b>≈ ${work} s</b></span></div>
  ${b.reference?`<small>${esc(b.reference)}</small>`:''}
- ${!b.lock&&b.rounds>3?'<small class="measureHelp">Touche « Tour terminé » à chaque passage. Le coach vérifie l’écart de repos après '+(b.title==='EMOM'?Math.max(3,b.moves.length):3)+' mesures consécutives.</small>':''}
+ ${!b.lock&&b.rounds>3?'<small class="measureHelp">Touche « Effort terminé » à chaque passage. Le coach vérifie l’écart de repos après '+(b.title==='EMOM'?Math.max(3,b.moves.length):3)+' mesures consécutives.</small>':''}
  ${Math.abs(work-b.goalWork)>10?'<small class="rust">Estimation éloignée de la cible. Ajuste les répétitions ou choisis un autre exercice.</small>':''}`
 }
 function goalCard(c){
@@ -403,7 +408,98 @@ function progressInterval(b,t){
  if(!span||!button)return;
  const index=Math.floor(t/span),rest=draft.splits?.[b.uid]?.[index];
  button.disabled=!!countdown||!timer.since;
- button.textContent=rest==null?'Tour terminé · mesurer le repos':`Repos ${rest} s · Annuler la mesure`;
+ button.textContent=rest==null?'Effort terminé · mesurer le repos':`Repos ${rest} s · Annuler la mesure`;
  button.classList.toggle('measured',rest!=null);
- if(rest!=null&&timer.since)$('#phase').textContent='Repos · tour '+(index+1)
+ if(rest!=null&&timer.since)$('#phase').textContent='Repos · intervalle '+(index+1)
+}
+
+// Un seul type de score par format. L'EMOM ne demande que le repos facultatif.
+const countLaps=b=>b?.kind==='m'&&['AMRAP','Ladder ↑','Ladder ↓'].includes(b.title);
+const againstClock=b=>b?.kind==='m'&&['For Time','Chipper','Buy-in / Buy-out'].includes(b.title);
+function raceData(h,b,i){
+ if(!againstClock(b))return null;
+ const log=h.log?.find(x=>x.i===i);
+ const score=h.wodScores?.[i]||log||{};
+ const limit=b.mins*60;
+ const sec=log?.seconds??(h.plan?.blocks.filter(x=>x.kind==='m').length===1?h.wodTime:null);
+ if(!(sec>0&&sec<=limit))return null;
+ let status=score.outcome;
+ if(!status){
+  // La V5.1 ne distinguait pas un passage anticipé d'une vraie fin de bloc.
+  const legacy=h.wodScores?.[i]||(h.plan?.blocks.filter(x=>x.kind==='m').length===1?h:log);
+  if(b.title!=='For Time'||legacy?.rounds!==b.rounds||legacy?.reps)return null;
+  status='finished'
+ }
+ const left=limit-sec,ratio=left/limit;
+ return {status,limit,sec,left,ratio,complete:status==='finished'}
+}
+function raceAdvice(h,b,i){
+ const r=raceData(h,b,i);
+ if(!r)return null;
+ const row=h.feedback?.[i]||{};
+ const display=(title,desc,dir=0)=>({...r,title,desc,dir});
+ if(r.status==='skip')return display('Bloc interrompu','Ce temps ne sert pas au réglage du volume.');
+ if(r.status==='unknown')return display('Temps limite atteint','Précise si tu as terminé le travail prévu pour que ce résultat serve au réglage.');
+ if(h.partial||h.editedWod||h.changes?.some(x=>x.uid===b.uid))return display('Mesure conservée','Séance partielle ou metcon modifié en cours de route. Résultat exclu du réglage automatique.');
+ if(r.status==='cap')return display('Travail inachevé','Un volume plus faible sera proposé à durée comparable.',-1);
+ if(!r.complete)return null;
+ if(r.ratio>.85)return display('Chrono à vérifier','Temps très court. Vérifie que le bloc entier est terminé. Aucun ajustement automatique.');
+ const high=row.feel>=4||row.effort>=9||(!row.effort&&h.rpe>=9);
+ if(high)return row.feel===5||r.ratio<.05?display('Effort très élevé','Réduire légèrement le volume à durée comparable.',-1):display('Effort élevé','Conserver le volume malgré la marge au chrono.');
+ if(r.ratio>=.2){
+  if(row.feel===3||row.effort>=8||h.plan?.c?.light)return display('Marge importante','Le ressenti ou la séance allégée justifie de garder le volume.');
+  return display('Marge importante','À durée comparable, quelques répétitions supplémentaires pourront être proposées.',1)
+ }
+ if(r.ratio<.05)return display('Fin proche de la limite','Garder le volume tant que l’effort reste maîtrisé.');
+ return display('Marge dans la cible','Garder ce volume pour un effort comparable.')
+}
+function racePanel(h,b,i){
+ const a=raceAdvice(h,b,i);
+ if(!a)return '';
+ const progress=Math.round(100*a.sec/a.limit);
+ return `<div class="race52"><div class="line"><strong>${esc(b.title)}</strong><small>${a.complete?'Terminé':a.status==='skip'?'Interrompu':a.status==='cap'?'Inachevé':'Limite atteinte'}</small></div>
+ <div class="raceTime52"><span><small>${a.complete?'Chrono':'Temps passé'}</small><b>${mm(a.sec)}</b></span><span><small>Limite</small><b>${mm(a.limit)}</b></span>
+ <span><small>${a.status==='skip'?'Non utilisé':'Marge'}</small><b>${mm(a.left)}</b></span></div>
+ <div class="raceBar52"><i style="width:${progress}%"></i></div><b>${esc(a.title)}${a.complete?' · '+Math.round(100*a.ratio)+' % restants':''}</b>
+ <small>${esc(a.desc)}</small></div>`
+}
+function calibrateRace(b,c){
+ if(!againstClock(b))return;
+ delete b.raceNote;
+ const eligible=recentBlocks('m').filter(x=>x.b.title===b.title&&Math.abs(x.b.mins-b.mins)<=.25*b.mins&&x.h.date>=plus(-56)&&!x.h.editedWod&&!x.h.changes?.some(a=>a.uid===x.b.uid));
+ const known=eligible.filter(x=>['finished','cap'].includes(raceData(x.h,x.b,x.i)?.status));
+ const prior=known.find(x=>compactKey(x.b)===compactKey(b))||known[0];
+ if(!prior){
+  const last=eligible.find(x=>!raceData(x.h,x.b,x.i)&&(x.response?.feel||x.response?.effort));
+  if(last){
+   const f=last.response,dir=f.feel>=4||f.effort>=9?-1:!c.light&&(f.feel&&f.feel<=2||f.effort&&f.effort<=6)?1:0;
+   if(dir){
+    for(const m of b.moves)if(!secondsBased(m)&&(!E(m.id).tech||dir<0))m.n=Math.max(1,m.n+dir*Math.round(m.n*.06));
+    b.raceNote='Selon le ressenti enregistré précédemment.'
+   }
+  }
+  return
+ }
+ const a=raceAdvice(prior.h,prior.b,prior.i);
+ if(!a)return;
+ const note='Dernier '+b.title+' comparable · '+mm(a.sec)+' sur '+mm(a.limit)+(a.complete?' · '+mm(a.left)+' de marge':' · inachevé');
+ let dir=a.dir;
+ if(dir>0&&(c.light||c.energy===0||c.boxSoon||c.rpeGoal<=6))dir=0;
+ let changes=0;
+ if(dir){
+  // Adapter uniquement les répétitions. Ni la charge ni le temps limite ne bougent.
+  const inc=dir>0;
+  const fraction=compactKey(prior.b)===compactKey(b)?.08:.05;
+  for(const m of b.moves){
+   const e=E(m.id);
+   if(secondsBased(m)||inc&&e.tech)continue;
+   const hard=e.db||e.eq.includes('K')||e.impact;
+   const max=Math.ceil((hard?24:40)/sides(m));
+   const delta=Math.floor(m.n*fraction+.5);
+   if(delta<1||inc&&m.n>=max)continue;
+   const goal=inc?Math.min(m.n+delta,max):Math.max(1,m.n-delta);
+   if(goal!==m.n){m.n=goal;changes++}
+  }
+ }
+ b.raceNote=note+'. '+(changes?dir>0?'Répétitions légèrement augmentées.':'Répétitions légèrement réduites.':'Pas d’ajustement supplémentaire.')
 }

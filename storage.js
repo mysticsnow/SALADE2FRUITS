@@ -133,15 +133,19 @@ function checkBackup(a){
   check(c.target==null||Object.hasOwn(targets,c.target))
  };
  const validPlan=p=>{
-  check(p&&typeof p.title==='string'&&Array.isArray(p.blocks)&&p.blocks.length&&p.blocks.some(coreBlock));config(p.c);
+  check(p&&typeof p.title==='string'&&Array.isArray(p.blocks)&&p.blocks.length&&(p.blocks.some(coreBlock)||(['cardio','mobility'].includes(p.routine)&&['home','run','bike'].includes(p.place)&&p.blocks.some(b=>b.guided))));config(p.c);
   for(const b of p.blocks){
    check(['s','a','m','x','t','f','r'].includes(b.kind)&&int(b.mins)&&b.mins>0&&typeof b.title==='string'&&!/[<>"'&]/.test(b.title));
    check(Array.isArray(b.moves)&&(!coreBlock(b)||b.moves.length>0)&&b.moves.every(m=>exercise(m.id)&&int(m.n)&&m.n>0&&(m.kg==null||Number.isFinite(m.kg))));
+   if(b.guided)check(b.kind==='x'&&typeof b.stim==='string'&&typeof b.note==='string'&&int(b.on)&&b.on>0&&b.on<60);
    if(resistance(b))check(int(b.rounds)&&b.rounds>0&&b.rounds<5000)
   }
  };
  check(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.saved));
  config(a.config);a.saved.forEach(validPlan);
+ if(a.cardioPlace!=null)check(['home','run','bike'].includes(a.cardioPlace));
+ for(const k of ['mobilityMins','cardioMins'])if(a[k]!=null)check(int(a[k])&&a[k]>=10&&a[k]<=120);
+ if(a.scheduleSet!=null)check(typeof a.scheduleSet==='boolean');
  check(new Set(a.history.map(h=>h.id)).size===a.history.length);
  for(const h of a.history){
   check(typeof h.title==='string'&&dateOk(h.date)&&h.used.every(exercise)&&Number.isFinite(h.min)&&h.min>=0);
@@ -167,6 +171,10 @@ function checkBackup(a){
    if(h.changes!=null)check(Array.isArray(h.changes)&&h.changes.every(x=>x&&Number.isFinite(x.seconds)&&Array.isArray(x.from)&&Array.isArray(x.to)));
    setData(h.sets);Object.values(h.perBlock||{}).forEach(setData);
    for(const [i,score] of Object.entries(h.wodScores||{})){
+    if(score?.outcome!=null){
+     const b=h.plan.blocks[+i],t=h.log?.find(x=>x.i===+i)?.seconds;
+     check(againstClock(b)&&['finished','skip','unknown','cap'].includes(score.outcome)&&int(t)&&t>0&&t<=b.mins*60&&score.remaining===b.mins*60-t&&(!['unknown','cap'].includes(score.outcome)||t===b.mins*60))
+    }
     check(int(+i)&&h.plan.blocks[+i]?.kind==='m'&&score&&(score.rounds==null||int(score.rounds))&&int(score.reps))
    }
    h.sets??={}

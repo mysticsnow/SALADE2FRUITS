@@ -3,7 +3,7 @@ const methods={'Auto':'','Superset':'Enchaîne les mouvements, puis récupère.'
 const themes={upper:['Upper Body',['ch','ba','sh','tr','bi']],lower:['Lower Body',['qu','ha','gl','ca']],full:['Full Body',['gl','sh','ba','qu','ch','co']],core:['Core',['co']],arms:['Arms',['bi','tr','sh']]};
 const modes={auto:'Automatique',mix:'Hybride équilibré',muscle:'Musculation seule',strength:'Force seule',wod:'WOD seul',cardio:'Cardio & endurance'};
 const defaults=()=>({mins:35,boxSoon:false,intent:'auto',intensity:'auto',focus:'auto',mode:'auto',target:'auto',level:1,energy:1,format:'Auto',method:'Auto',rest:75,run:'off',runMin:8,meters:0,extra:false,rope:false,noJump:false,technical:true,off:[],sore:[],quiet:false});
-const init=()=>({name:'Athlète',goal:3,gear:Object.keys(gear).filter(k=>!['W','F'].includes(k)),except:[],liked:[],rare:[],saved:[],history:[],sound:true,config:defaults(),plan:null});
+const init=()=>({name:'Athlète',goal:6,gear:Object.keys(gear).filter(k=>!['W','F'].includes(k)),except:[],liked:[],rare:[],saved:[],history:[],sound:true,config:defaults(),plan:null});
 const uniq=a=>[...new Set(a)],cap=(a,l,h)=>Math.max(l,Math.min(h,a)),pick=a=>a[Math.floor(Math.random()*a.length)],clone=x=>JSON.parse(JSON.stringify(x));
 const day=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const plus=(n,s=day())=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return day(d)};
@@ -73,7 +73,8 @@ function selectMoves(kind,gs,count,c,used,reroll,preferred=[]){
    !(c.mode==='cardio'&&(e.db||e.eq.includes('K')))&&!(c.method==='Drop set'&&st&&!e.db));
  for(let j=0;j<count;j++){
   const g=gs[j%gs.length], pool=avail.filter(e=>!used.has(e.id)&&!(out.some(m=>E(m.id).tech)&&e.tech)&&(!st||gs.length!==1||e.g===g)&&!(c.mode==='cardio'&&e.eq.includes('K'))&&!(out.some(m=>E(m.id).eq.includes('R'))&&e.eq.includes('R')));
-  const score=e=>-(yesterday.has(e.id)?(st?135:240):0)+(st?prioritize(e,c,gs,out,reroll):cardioPriority(e,c,out))+(e.g===g?90:gs.includes(e.g)?8:0)+(preferred[j]===e.id&&!db.rare.includes(e.id)?200:0)
+  const anchors=st&&c.role==='s'&&!reroll&&c.method!=='Superset ciblé'?weekSlot(c.weekSlot)?.main:null;
+  const score=e=>(anchors?.[j]===e.id&&!db.rare.includes(e.id)&&!yesterday.has(e.id)?480:0)-(yesterday.has(e.id)?(st?135:240):0)+(st?prioritize(e,c,gs,out,reroll):cardioPriority(e,c,out))+(e.g===g?90:gs.includes(e.g)?8:0)+(preferred[j]===e.id&&!db.rare.includes(e.id)?200:0)
    +(st&&c.mode==='strength'&&[0,1,2,3,4,5,8,9,13,16,21,23,25,26,27,30,41,46,50,51,52,56,67,71,75,76,77,79,103,104,105,115,118,119,135].includes(e.id)?31:0)
    +(st&&!reroll?(e.id<=7?48:0)+(hist.includes(e.id)?8:0):0)
    -(hist.includes(e.id)&&!st?25:0)+(db.liked.includes(e.id)?14:0)-(db.rare.includes(e.id)?55:0)
@@ -178,7 +179,7 @@ function propose(config){
  if(c.run!=='off'&&!canRun(c))throw Error('La course est incompatible avec les restrictions du jour.');
  const run=c.run==='off'?0:c.runMin,left=c.mins-(c.extra?0:run);
  if(left<10)throw Error('Prévois au moins 10 min hors course ou ajoute la course en supplément.');
- const home=db.history.filter(h=>!h.box&&!h.partial).length,f=fatigue(),options=['upper','lower','full'],rotation=options[home%3];
+ const home=db.history.filter(h=>!h.box&&!h.partial&&!h.plan?.routine).length,f=fatigue(),options=['upper','lower','full'],rotation=options[home%3];
  const rank=k=>themes[k][1].reduce((a,g)=>a+f[g]+(c.sore.includes(g)?8:0),0)/themes[k][1].length-(k===rotation?.65:0);
  const target=c.target==='auto'?(c.focus==='complex'?'full':c.focus==='skill'?'upper':options.sort((a,b)=>rank(a)-rank(b))[0]):c.target;
  const ctx=contextFor(c,target),onlyS=['strength','muscle'].includes(c.mode),onlyM=['wod','cardio'].includes(c.mode);
@@ -199,9 +200,11 @@ function propose(config){
  if(c.run==='after')blocks.push(running);
  const busy=Object.keys(f).filter(k=>f[k]>=1.4&&k!=='en').sort((a,b)=>f[b]-f[a]).slice(0,3).map(k=>groups[k].toLowerCase());
  let reason=c.target!=='auto'?'Dominante choisie pour cette séance.':recent().length?'Priorité ajustée aux zones travaillées ces sept derniers jours, box comprise.':'Première séance du cycle. Tes résultats serviront à ajuster tes prochaines charges.';
+ const slot=weekSlot(c.weekSlot);
+ if(slot?.main)reason=slot.focus+'. '+weeks[c.week-1].copy;
  if(c.boxSoon)reason+=' Volume réduit avant ta séance en box.';
  if(busy.length)reason+=' Zones récemment sollicitées · '+busy.join(', ')+'.';
- return {day:day(),title:onlyM?(c.mode==='cardio'?'Cardio & Engine':blocks.find(b=>b.kind==='m').title):themes[target][0]+(onlyS?'':' & Engine'),target,reason,c,blocks}
+ return {day:day(),title:slot?.main&&!onlyS&&!onlyM?slot.name:onlyM?(c.mode==='cardio'?'Cardio & Engine':blocks.find(b=>b.kind==='m').title):themes[target][0]+(onlyS?'':' & Engine'),target,reason,c,blocks}
 }
 const specialMoves={mobility:[184,185,186,187,195],stretch:[188,189,190,191,194],easy:[192,193],grip:[151,152,150]};
 function finisherPool(type,c,target){
@@ -254,7 +257,7 @@ function phase(b,t,rounds=0){
   const x=strengthAt(b,t);
   return {sec:x.sec,all:!!b.pairPace,idx:x.idx,pause:false,labels:'Série '+x.round+' / '+b.rounds,delta:0,left}
  }
- const name=b.kind==='f'&&b.moves.length?'Intervals':resistance(b)&&b.method==='EMOM force'?'EMOM':b.title;
+ const name=(b.kind==='f'||b.guided)&&b.moves.length?'Intervals':resistance(b)&&b.method==='EMOM force'?'EMOM':b.title;
  if(['EMOM','Death By','Intervals','E2MOM','E3MOM','Tabata'].includes(name)){
   span=name==='Tabata'?30:name==='E2MOM'?120:name==='E3MOM'?180:60;
   const r=Math.floor(t/span);
@@ -276,6 +279,7 @@ function phase(b,t,rounds=0){
 }
 
 function stimulus(b,c){
+ if(b.guided)return b.stim;
  if(b.kind==='m'&&intentions[b.intent])return metconStimulus(b);
  if(b.pairPace&&b.paced)return 'Complete the sequence at each start. Leave about '+rirGoal(c)+(rirGoal(c)===1?' rep':' reps')+' in reserve and recover until the next round.';
  if(b.paced)return 'Build strength with consistent sets. Start on each signal, keep about '+rirGoal(c)+(rirGoal(c)===1?' rep':' reps')+' in reserve and use the remaining time to recover.';

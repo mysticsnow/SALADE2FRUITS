@@ -182,7 +182,8 @@ function changeSummary(h,b){
 function coachAction(key,i,j,k){
  switch(key){
   case 'plan-date':return changeCycle();
-  case 'plan-week':state.previewWeek=i;program();window.scrollTo(0,0);return;
+  case 'plan-week':state.previewWeek=i;program();
+   $('.weekView')?.scrollIntoView?.({block:'start'});return;
   case 'plan-gear':return applyGear(i,j,k);
   case 'plan-tools':return gearDialog(i,j);
   case 'plan-rate':return rirDialog(i,j);

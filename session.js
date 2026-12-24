@@ -26,14 +26,16 @@ function applyReady(fd){
  if(r.comfort==='pain'){c.technical=false;c.noJump=true;c.run='off';c.extra=false}
  if(c.gentle||!c.energy){c.focus='basic';c.technical=false}
  if(c.run!=='off'&&!canRun(c)){c.run='off';c.extra=false}
- const p=propose(c),fin=plan()?.blocks.find(b=>b.kind==='f');
+ const p=specialPlan(plan())?makeRoutine(plan().routine,plan().place,c):propose(c),fin=plan()?.blocks.find(b=>b.kind==='f');
  if(fin&&fin.moves.every(m=>eligible(E(m.id),c))&&(fin.type!=='run'||canRun(c)&&r.comfort!=='pain'))p.blocks.push(clone(fin));
- r.summary=[p.c.light?'Volume réduit':'Volume habituel','cible '+p.c.rpeGoal+'/10',r.sore.length?r.sore.length+' zone(s) écartée(s)':''].filter(Boolean).join(' · ');
+ r.summary=[specialPlan(p)?p.title:p.c.light?'Volume réduit':'Volume habituel','cible '+p.c.rpeGoal+'/10',r.sore.length?r.sore.length+' zone(s) écartée(s)':''].filter(Boolean).join(' · ');
  p.reason+=' '+r.summary+'.';
  db.readiness=r;db.plan=p;save();go('plan')
 }
 function prepList(p){
  const gearItems=new Set(),loadsNeeded=new Set();
+ if(p.place==='run')gearItems.add('Chaussures de course');
+ if(p.place==='bike')gearItems.add('Vélo d’appartement');
  for(const b of p.blocks){
   for(const m of b.moves){
    const e=E(m.id);

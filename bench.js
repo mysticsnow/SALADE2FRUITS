@@ -14,7 +14,7 @@ function fruitBlock(i,load){
   ...(title==='E2MOM'?{goalWork:90}:{}),moves:parts.map(([id,n])=>({id,n,kg:E(id).db?load:null}))}
 }
 function benchKey(b){
- return JSON.stringify([b.title,b.mins,b.title==='For Time'?b.rounds:0,b.memo||'',b.moves.map(m=>[m.id,m.n,!!m.seconds,m.kg||null,m.tempo||'',m.memo||''])])
+ return JSON.stringify([b.title,b.mins,['For Time','Buy-in / Buy-out'].includes(b.title)?b.rounds:0,b.memo||'',b.moves.map(m=>[m.id,m.n,!!m.seconds,m.kg||null,m.tempo||'',m.memo||''])])
 }
 const fruitIndex=b=>fruitTests.findIndex((f,i)=>benchKey(b)===benchKey(fruitBlock(i,b.moves.find(m=>E(m.id).db)?.kg)));
 const oneWod=h=>h.plan?.blocks.filter(b=>b.kind==='m').length===1;
@@ -28,6 +28,12 @@ function wodResult(h,i){
  return {rounds:stored??null,reps:0}
 }
 function scoreText({h,b,i,time}){
+ if(againstClock(b)){
+  const r=raceData(h,b,i);
+  if(r)return r.complete?mm(r.sec)+' · '+mm(r.left)+' de marge':mm(r.sec)+' · '+(r.status==='cap'?'Inachevé':r.status==='skip'?'Interrompu':'Limite atteinte');
+  return time!=null?mm(time)+' · Temps enregistré':'Sans chrono'
+ }
+ if(!countLaps(b)&&(!intervalLength(b)||h.wodScores?.[i]?.automatic||!wodResult(h,i).rounds))return time!=null?mm(time):'Sans chrono';
  const {rounds,reps}=wodResult(h,i);
  const score=rounds!=null?rounds+' tour'+(rounds!==1?'s':'')+(reps?' + '+reps+' reps':''):reps?reps+' reps':'';
  return [time!=null?mm(Math.round(time)):'',score].filter(Boolean).join(' · ')||'Sans score'
@@ -36,7 +42,7 @@ function validTrial(a){
  const {h,b,time,marks}=a,capTime=b.mins*60;
  if(!oneWod(h)||h.partial||h.box||h.editedWod||!(time>0)||h.changes?.some(x=>x.uid===b.uid)||b.moves.some(m=>E(m.id).db&&!validKg(m.kg)))return false;
  if(b.title==='AMRAP')return time===capTime&&Number.isInteger(h.rounds)&&h.rounds>=0&&(h.rounds||h.reps)>0;
- if(b.title==='For Time')return time<=capTime&&h.rounds===b.rounds&&!h.reps;
+ if(againstClock(b))return time<=capTime&&time>=capTime*.15&&!!raceData(h,b,a.i)?.complete;
  if(a.span){
   if(time!==capTime||marks.length!==capTime/a.span||h.rounds!==marks.length)return false;
   const encode=ms=>JSON.stringify(ms.map(m=>[m.id,m.n,!!m.seconds,m.kg||null]));
@@ -46,12 +52,12 @@ function validTrial(a){
 }
 function trialScore(a){
  if(a.span)return 'Repos moyen · '+a.rest+' s';
- if(a.b.title==='For Time')return mm(a.time);
+ if(againstClock(a.b))return mm(a.time)+' · '+mm(a.b.mins*60-a.time)+' de marge';
  return a.h.rounds+' tour'+(a.h.rounds===1?'':'s')+(a.h.reps?' + '+a.h.reps+' reps':'')
 }
 function trialList(b){
  const trials=efforts(db.history.filter(h=>h.date<=day())).filter(a=>benchKey(a.b)===benchKey(b)),ok=trials.filter(validTrial);
- const best=ok.slice().sort((x,y)=>x.span?0:x.b.title==='For Time'?x.time-y.time:y.h.rounds-x.h.rounds||y.h.reps-x.h.reps)[0];
+ const best=ok.slice().sort((x,y)=>x.span?0:againstClock(x.b)?x.time-y.time:y.h.rounds-x.h.rounds||y.h.reps-x.h.reps)[0];
  const label=best?.span?'Dernier relevé':'Meilleur score';
  return `<h3>À conditions identiques</h3>${best?`<div class="v5insight"><small>${label} · ${shortDay(best.h.date)}</small><b>${trialScore(best)}</b></div>`:''}
  ${ok.length?ok.map(a=>linkRow('entry:'+a.h.id,formatDate(a.h.date),trialScore(a))).join(''):'<p class="small">Aucun essai comparable. Termine le WOD avec les mêmes consignes et renseigne ton score.</p>'}
@@ -75,7 +81,7 @@ function tests(){
   const prior=recentTests.find(a=>validTrial(a)&&fruitIndex(a.b)===i);
   return btn('five-trial:'+i,`${splat(i)}<span><small>${fmt} · 12 min</small><b>${name}</b><small>${prior?trialScore(prior):goal}</small></span>${I('right',17)}`,'v5fruit f'+i)
  }).join('')}</div>
- <details><summary>Créer mon propre repère</summary><p>Dans Activité, ouvre une séance terminée avec un seul metcon AMRAP, For Time, EMOM, E2MOM ou E3MOM. Choisis « Créer un repère » et donne-lui un nom.</p>${btn('go:activity','Afficher l’historique','outline gap')}</details>`,'WOD repères')
+ <details><summary>Créer mon propre repère</summary><p>Dans Activité, ouvre une séance terminée avec un seul metcon AMRAP, For Time, Chipper, Buy-in / Buy-out, EMOM, E2MOM ou E3MOM. Choisis « Créer un repère » et donne-lui un nom.</p>${btn('go:activity','Afficher l’historique','outline gap')}</details>`,'WOD repères')
 }
 function previewTest(i,load){
  const prior=efforts(db.history).find(a=>fruitIndex(a.b)===i&&validKg(a.b.moves.find(m=>E(m.id).db)?.kg));
@@ -86,14 +92,14 @@ function previewTest(i,load){
  <form id="fruit" data-i="${i}">${weighted?inp('load','Charge par haltère (kg)',weighted.kg||'','min="0.1" max="25" step="any" required'):''}
  ${blocked.length?`<p class="wrong">Indisponible avec tes contraintes du jour · ${blocked.map(m=>E(m.id).name).join(', ')}</p>`:db.active?'<p>Termine d’abord la séance en cours.</p>':submit('Préparer la séance de 35 min')}
  <small>Le plan du jour sera remplacé. Force 12 min, metcon 12 min, renfo 9 min et deux transitions.</small></form>
- <p class="small gap">${b.title==='For Time'?'Touche « Suivant » dès le dernier tour, puis indique les cinq tours au bilan.':b.title==='AMRAP'?'Note les tours complets et les répétitions en plus au bilan.':'Touche « Tour terminé » à chaque passage. La régularité des efforts est le repère.'}</p>
+ <p class="small gap">${b.title==='For Time'?'Touche « J’ai terminé » dès la dernière répétition du cinquième tour. Valide ton temps.':b.title==='AMRAP'?'Note les tours complets et les répétitions en plus au bilan.':'Touche « Effort terminé » à chaque passage. La régularité des efforts est le repère.'}</p>
  <div id="trialResults">${weighted&&!weighted.kg?'<p>Indique la charge pour voir les essais comparables.</p>':trialList(b)}</div>`)
 }
 function dailyConfig(){
  const base=plan()?.day===day()?plan().c:db.config;
  const r=db.readiness?.date===day()?db.readiness:null;
- const last=r&&!plan()?{energy:r.energy,sore:r.sore,boxSoon:r.boxSoon,fresh:r.fresh,gentle:r.sleep===0||r.drive===0||r.comfort==='pain',...(r.comfort==='pain'?{technical:false,noJump:true}:{})}:{};
- return {...defaults(),...base,...last,mins:35,mode:'mix',focus:'basic',method:'Auto',run:'off',extra:false,format:'Auto',intent:'auto',target:'auto'}
+ const last=r&&plan()?.day!==day()?{energy:r.energy,sore:r.sore,boxSoon:r.boxSoon,fresh:r.fresh,gentle:r.sleep===0||r.drive===0||r.comfort==='pain',...(r.comfort==='pain'?{technical:false,noJump:true}:{})}:{};
+ return {...defaults(),...base,...last,weekSlot:undefined,mins:35,mode:'mix',focus:'basic',method:'Auto',run:'off',extra:false,format:'Auto',intent:'auto',target:'auto'}
 }
 function prepareTest(i,load){
  if(db.active)throw Error('Une séance est déjà en cours.');
@@ -109,7 +115,7 @@ function prepareTest(i,load){
 function trialControls(h){
  if(!oneWod(h)||h.partial)return '';
  const b=h.plan.blocks.find(b=>b.kind==='m');
- if(!['AMRAP','For Time','EMOM','E2MOM','E3MOM'].includes(b.title))return '';
+ if(!['AMRAP','For Time','Chipper','Buy-in / Buy-out','EMOM','E2MOM','E3MOM'].includes(b.title))return '';
  const name=h.testName||fruitTests[fruitIndex(b)]?.[0];
  return (name?btn('five-custom:'+h.id,'Résultats · '+esc(name),'secondary gap'):'')+btn('five-pin:'+h.id,h.testName?'Modifier le repère':'Créer un repère','outline gap')
 }

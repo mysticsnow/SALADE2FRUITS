@@ -47,16 +47,16 @@ function save(){
 function transferNotice(){
  if(!TRIAL_BUILD){
   if(!migration||!localOK)return '';
-  if(migration.unreadable)return '<p class="wrong">La copie antérieure est illisible. Tes données V5.1 restent accessibles.</p>';
+  if(migration.unreadable)return '<p class="wrong">La copie antérieure est illisible. Tes données V5.2.1 restent accessibles.</p>';
   if(!migration.first&&!migration.count)return '';
   const count=migration.count;
-  return `<div class="v5preview"><span><b>V5.1</b> ${count===0?'Profil repris':count+' séance'+(count===1?' reprise':'s reprises')} depuis la ${migration.source}. La copie précédente est conservée.</span>${icon('five-dismiss','close','Masquer','flat',17)}</div>`
+  return `<div class="v5preview"><span><b>V5.2.1</b> ${count===0?'Profil repris':count+' séance'+(count===1?' reprise':'s reprises')} depuis la ${migration.source}. La copie précédente est conservée.</span>${icon('five-dismiss','close','Masquer','flat',17)}</div>`
  }
  if(db.history.length||db.active||db.previewHidden)return '';
- return `<div class="v5preview"><span><b>V5.1 · Essai</b> Historique séparé</span>${btn('restore','Importer la V4.1','v5import')}${icon('five-dismiss','close','Masquer','flat',17)}<input type="file" id="import" accept=".json,application/json" hidden></div>`
+ return `<div class="v5preview"><span><b>V5.2.1 · Essai</b> Historique séparé</span>${btn('restore','Importer ma copie','v5import')}${icon('five-dismiss','close','Masquer','flat',17)}<input type="file" id="import" accept=".json,application/json" hidden></div>`
 }
 function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',3700)}
-function show(t,html){modal.innerHTML=`<div class="inside"><div class="bar"><h2>${esc(t)}</h2>${icon('close','close','Fermer')}</div>${html}</div>`;if(!modal.open)modal.showModal();modal.scrollTop=0;if(timer&&!timer.waiting){modal.querySelector('.bar h2').insertAdjacentHTML('beforeend','<small id="modalTime" class="num"></small>');tick(true)}}
+function show(t,html){modal.innerHTML=`<div class="inside"><div class="bar"><h2>${esc(t)}</h2>${icon('close','close','Fermer')}</div>${html}</div>`;if(!modal.open)modal.showModal();modal.scrollTop=0;if(timer&&!timer.waiting&&!modal.querySelector('.race52')){modal.querySelector('.bar h2').insertAdjacentHTML('beforeend','<small id="modalTime" class="num"></small>');tick(true)}}
 function closeModal(){modal.close();modal.innerHTML=''}
 const brand=()=>btn('go:home','<img src="mark.svg" alt=""><span>SALADE<span class="orange">2</span>FRUITS</span>','brand','Accueil SALADE2FRUITS');
 const roots={home:'Accueil',program:'Programme',activity:'Activité',profile:'Profil'};
@@ -71,26 +71,36 @@ function newPlan(c=db.config,old=null,part=''){
   if(c.gentle||!r.energy){c.focus='basic';c.technical=false}
   if(r.comfort==='pain'){c.noJump=true;c.run='off'}
  }
- const p=propose(c,old,part);db.plan=p;save();return p
+ const slot=weekProgress().next;
+ let p;
+ if(slot?.main)p=propose(weekConfig(slot,c));
+ else if(slot){
+  const base={...c,mins:slotMins(slot)};
+  try{p=makeRoutine(slot.key,slot.key==='cardio'?db.cardioPlace||'home':'home',base)}
+  catch(e){if(slot.key!=='cardio'||!db.cardioPlace||db.cardioPlace==='home')throw e;p=makeRoutine('cardio','home',base)}
+ }else return null;
+ p.suggested=true;db.plan=p;save();return p
 }
 function todayPlan(){
  if(db.active&&db.plan)return db.plan;
  if(!db.plan||db.plan.day!==day()){
+  if(db.plan?.day!==day())db.plan=null;
   try{return newPlan()}catch{return null}
  }
  return db.plan
 }
 function home(){
- const p=todayPlan(),week=db.history.filter(h=>h.date>=monday()&&h.date<=day()),num=week.filter(h=>!h.box&&!h.partial).length;
- const resume=!!db.active, label=p?(p.c.mode==='auto'?'Hybride':modes[p.c.mode]):'';
- shell(`${transferNotice()}<div class="homewide"><section>${p?`<div class="hero"><img class="bell" src="bell.png" alt=""><div class="maintext"><span class="kicker">${resume?'En cours':'Séance du jour'}</span><h2>${esc(p.title).replace(' &amp; ','<br>&amp; ')}</h2><div class="flex">${I('clock',18)} ${timeLabel(p)} · ${label}</div></div>${btn(resume?'resume':'go:plan',I('play',20)+(resume?'Reprendre':'Commencer'),'primary')}${btn(resume?'abandon':'go:setup',I(resume?'close':'config')+(resume?'Quitter la séance':'Personnaliser'),'plain')}</div>`:`<div class="panel">Ajuste les contraintes pour composer ta séance.${btn('go:setup','Personnaliser','primary gap')}</div>`}
- ${!resume?readinessCard():''}
- ${p?goalCard(p.c):''}
- ${!resume?linkRow('go:program','Cycle · '+weekInfo().name,'Semaine '+weekInfo().week+' sur 6 · '+weekInfo().done+' / '+db.goal+' séances maison','program'):''}
+ const p=todayPlan(),week=db.history.filter(h=>h.date>=monday()&&h.date<=day());
+ const weekData=weekProgress(),resume=!!db.active,off=!resume&&(!p||p.suggested)&&(weekData.full||!weekData.today||weekData.filled.has(weekData.today.key));
+ const label=p?(specialPlan(p)?(p.routine==='mobility'?'Récupération':'Endurance'):p.c.mode==='auto'?'Hybride':modes[p.c.mode]):'';
+ shell(`${transferNotice()}<div class="homewide"><section>${off?`<div class="panel restHome52"><div class="kicker">${weekData.full?'Semaine terminée':weekData.today?'Séance du jour validée':'Jour de repos'}</div><h2>Récupération</h2><p>${weekData.full?'Tu as réalisé tout le programme de la semaine.':'Prends une journée libre ou déplace une séance selon tes disponibilités.'}</p>${btn('go:program','Voir ma semaine','primary gap')}${btn('go:setup','Créer une autre séance','plain')}</div>`:p?`<div class="hero">${sessionArt(p)}<div class="maintext"><span class="kicker">${resume?'En cours':p.c.weekSlot&&p.c.weekSlot!==weekData.today?.key?'Séance choisie':'Séance du jour'}</span><h2>${esc(p.title).replace(' &amp; ','<br>&amp; ')}</h2><div class="flex">${I('clock',18)} ${timeLabel(p)} · ${label}</div></div>${btn(resume?'resume':'go:plan',I('play',20)+(resume?'Reprendre':'Voir la séance'),'primary')}${btn(resume?'abandon':specialPlan(p)?'week-open:'+p.routine:'go:setup',I(resume?'close':'config')+(resume?'Quitter la séance':'Personnaliser'),'plain')}</div>`:`<div class="panel">Ajuste les contraintes pour composer ta séance.${btn('go:setup','Personnaliser','primary gap')}</div>`}
+ ${!resume&&!off?readinessCard():''}
+ ${p&&!off?goalCard(p.c):''}
+ ${!resume&&!off?linkRow('go:program','Ma semaine · '+weekInfo().done+' / '+weeklyGoal(),weeklyGoal()===6?'4 classiques · 1 cardio · 1 mobilité':weekInfo().name,'program'):''}
  ${!resume&&localReference()?`<div class="refLink">${linkRow('template','Jour 2 recalibré','4 départs en force · 6 tours d’E2MOM · 9 min de renfo','chart')}</div>`:''}
- ${p?`<details class="gap"><summary>${I('chart')} Pourquoi cette séance ?</summary><p>${esc(p.reason)}</p><small>${p.blocks.map(b=>esc(b.title)+' · '+b.mins+' min').join(' / ')}</small></details>`:''}
+ ${p&&!off?`<details class="gap"><summary>${I('chart')} Pourquoi cette séance ?</summary><p>${esc(p.reason)}</p><small>${p.blocks.map(b=>esc(b.title)+' · '+b.mins+' min').join(' / ')}</small></details>`:''}
  </section><section class="side"><div class="v5side"><span class="kicker">Cycle · semaine ${weekInfo().week} / 6</span><h2>Cette semaine</h2>
- <div class="v5week">${Array.from({length:7},(_,i)=>{const d=plus(i,monday()),w=week.filter(h=>h.date===d);return btn('five-day:'+d,'<span>'+'LMMJVSD'[i]+'</span><b>'+(w.length?I('check',16):+d.slice(-2))+'</b>',(w.length?'done ':'')+(d===day()?'today':''),formatDate(d)+' · '+w.length+' séance(s)')}).join('')}</div>${stats([[num+'/'+db.goal,'Maison'],[week.filter(h=>h.box).length,'Box'],[duration(week.reduce((v,h)=>v+h.min,0)),'Durée']])}
+ <div class="v5week">${Array.from({length:7},(_,i)=>{const d=plus(i,monday()),w=week.filter(h=>h.date===d);return btn('five-day:'+d,'<span>'+'LMMJVSD'[i]+'</span><b>'+(w.length?I('check',16):+d.slice(-2))+'</b>',(w.length?'done ':'')+(d===day()?'today':''),formatDate(d)+' · '+w.length+' séance(s)')}).join('')}</div>${stats([[weekData.filled.size+'/'+weeklyGoal(),'Programme'],[week.filter(h=>h.box).length,'Box'],[duration(week.reduce((v,h)=>v+h.min,0)),'Durée']])}
  </div>
  ${linkRow('five-progress','Ma progression','Force, records et temps de repos','chart')}
  ${linkRow('go:tests','WOD repères','6 tests à essayer et à comparer','clock')}
@@ -100,9 +110,9 @@ function home(){
  ${benchmarks()}</section></div>`,`${db.name==='Athlète'?'Ma séance':'Bonjour '+esc(db.name)}<span class="orange">.</span>`,true)
 }
 function setup(){
- const c={...defaults(),...(db.plan?.anchor?db.config:db.plan?.c||db.config)};
- if(db.plan?.acceptedMins)c.mins=cap(db.plan.acceptedMins,10,120);
- shell(`<form id="setup"><div class="line">${icon('less','minus','Retirer cinq minutes','round')}<div class="duration"><input name="mins" aria-label="Minutes" type="number" min="10" max="120" required value="${c.mins}"> min</div>${icon('more','plus','Ajouter cinq minutes','round')}</div>
+ const c={...defaults(),...(db.plan?.anchor||specialPlan(db.plan)?db.config:db.plan?.c||db.config)};
+ if(!specialPlan(db.plan)&&db.plan?.acceptedMins)c.mins=cap(db.plan.acceptedMins,10,120);
+ shell(`<details class="quick52"><summary>Cardio ou mobilité</summary>${routineLinks()}</details><form id="setup"><div class="line">${icon('less','minus','Retirer cinq minutes','round')}<div class="duration"><input name="mins" aria-label="Minutes" type="number" min="10" max="120" required value="${c.mins}"> min</div>${icon('more','plus','Ajouter cinq minutes','round')}</div>
  <input type="range" aria-label="Durée" min="10" max="120" name="slide" value="${c.mins}"><small class="center">Hors échauffement, finisher et retour au calme</small>
  <div class="gap2">${sel('mode',modes,c.mode,'Type de séance')}</div>
  <div class="gap" id="focusBox">${sel('focus',strengthTypes,c.focus||'auto','Bloc de force')}<small>Active les mouvements techniques pour les complexes et les skills.</small></div>
@@ -134,9 +144,24 @@ function readConfig(fd){
  if(['complex','skill'].includes(c.focus))c.method='Auto';
  if(c.mode==='auto'&&c.energy===0)c.level=0;
  if(db.readiness?.date===day())c.gentle=db.readiness.sleep===0||db.readiness.drive===0||db.readiness.comfort==='pain';
+ const slot=weekSlot(plan()?.c.weekSlot);
+ if(slot?.main&&['mix','auto'].includes(c.mode)&&slot.target===c.target)c.weekSlot=slot.key;
  const p=propose(c);
  if(fd.get('finType'))p.blocks.push(finFromForm(p,fd));
  db.plan=p;save();
  if(fd.has('remember')){for(const k of ['mins','mode','intensity','intent','target','format','method','rest','technical','focus'])db.config[k]=c[k];db.config.mode=c.mode==='mix'?'mix':'auto';save()}
  go('plan')
+}
+
+// Repères visuels des séances sans charges.
+function sessionArt(p){
+ if(!specialPlan(p))return '<img class="bell" src="bell.png" alt="">';
+ const key=p.routine==='mobility'?'mobility':p.place;
+ const shape={
+  bike:'<circle cx="87" cy="83" r="20"/><circle cx="87" cy="83" r="5" class="accent52"/><path d="M22 109h36 M78 109h36 M41 109l9-29-12-29 M26 51h24 M50 80l27-19 9 2 7-30 15-6 M86 63 50 80l37 3 M104 109l-6-9 M50 80l-6 10h-8"/><path d="M87 34h9l12-7" class="accent52"/>',
+  run:'<circle cx="86" cy="25" r="9"/><path d="M33 53l17-16 20 5-18 25 22 12-10 27 M68 44l13 17 22-11 M52 67l-9 19-25 1"/><path d="M66 107h10 M18 87v-8 M18 66h11" class="accent52"/>',
+  mobility:'<circle cx="62" cy="28" r="9"/><path d="M62 50v28 M31 60l16-12h29l18 13 M42 52l-8-16-14-12 M81 52l8-16 14-12 M62 78l-22 8-20 15h83L82 86z M40 87l40 13 M82 87l-40 13"/><path class="accent52" d="M22 111h80"/>',
+  home:'<path d="M64 109C41 92 14 69 14 45 14 17 46 12 64 34 82 12 114 17 114 45c0 24-27 47-50 64Z"/><path class="accent52" d="M12 63h31l11-19 14 37 12-23 7 5h29"/>'
+ };
+ return `<svg class="art52" aria-hidden="true" viewBox="0 0 128 128" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round">${shape[key]||shape.home}</svg>`
 }

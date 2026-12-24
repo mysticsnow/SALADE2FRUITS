@@ -60,8 +60,10 @@ function v5Overview(rows){
  const actual=k=>rows.reduce((s,h)=>s+(h.plan?.blocks||[]).reduce((a,b)=>a+(k.includes(b.kind)?measured(h,b)||0:0),0),0);
  const sets=logs.reduce((s,a)=>s+a.log.rows.length,0);
  const seconds=actual('sa')+actual('m');
+ const guided=k=>rows.filter(h=>h.plan?.routine===k).reduce((sum,h)=>sum+(h.log||[]).filter(x=>h.plan.blocks[x.i]?.guided).reduce((t,x)=>t+x.seconds,0),0);
+ const cardio=guided('cardio'),mobility=guided('mobility');
  const summary=seconds?`<div class="v5balance"><i style="width:${actual('sa')*100/seconds}%"></i></div><div class="line"><small>Force et renfo · ${duration(actual('sa')/60)}</small><small>Metcon · ${duration(actual('m')/60)}</small></div>`:'';
- return `<div class="v5overview"><div class="eyebrow">Sur la période</div><div class="v5pair"><div><b>${count}</b><small>Maison</small></div><div><b>${sets}</b><small>Séries</small></div><div><b>${wods.length}</b><small>Metcons</small></div></div>${summary}
+ return `<div class="v5overview"><div class="eyebrow">Sur la période</div><div class="v5pair"><div><b>${count}</b><small>Maison</small></div><div><b>${sets}</b><small>Séries</small></div><div><b>${wods.length}</b><small>Metcons</small></div></div>${summary}${cardio||mobility?`<small class="gap">Cardio · ${duration(cardio/60)} &nbsp; Mobilité · ${duration(mobility/60)}</small>`:''}
  <small>${rows.filter(h=>h.box).length} en box · ${rows.filter(h=>!h.box&&h.partial).length} partielle(s)${summary?' · Temps des blocs chronométrés':''}</small></div>`
 }
 function liftView(rows){
@@ -83,8 +85,9 @@ function liftView(rows){
  ${linkRow('go:muscles','Sollicitations musculaires','Séances maison et box','chart')}`
 }
 function wodView(rows){
- const w=efforts(rows),traces=w.filter(a=>a.rest!=null);
- return `<h2>Condition physique</h2>${traces.length?rhythmCard(traces[0])+(traces.length>1?`<details><summary>Autres intervalles mesurés</summary>${traces.slice(1).map(rhythmCard).join('')}</details>`:''):`<p class="v5empty">En EMOM, E2MOM ou E3MOM, touche « Tour terminé » à chaque passage. Tu verras ici la durée de tes efforts et l’écart au repos visé.</p>`}
+ const w=efforts(rows),traces=w.filter(a=>a.rest!=null),races=w.filter(a=>raceData(a.h,a.b,a.i));
+ return `<h2>Condition physique</h2>${races.length?`<h3>Temps et marge</h3>${racePanel(races[0].h,races[0].b,races[0].i)}
+ <details><summary>Comment lire la marge ?</summary><p>Le temps restant est comparé à la limite du bloc. À partir de 20 % de marge, le prochain volume peut augmenter si le ressenti le permet. En dessous de 5 %, l’effort ressenti aide à décider s’il faut alléger. Seuls les résultats confirmés, à format identique et durée voisine, servent au réglage.</p></details>`:''}${traces.length?rhythmCard(traces[0])+(traces.length>1?`<details><summary>Autres intervalles mesurés</summary>${traces.slice(1).map(rhythmCard).join('')}</details>`:''):`<p class="v5empty">En EMOM, E2MOM ou E3MOM, touche « Effort terminé » à chaque passage. Tu verras ici la durée de tes efforts et l’écart au repos visé.</p>`}
  ${linkRow('go:tests','Mes WOD repères','Comparer des efforts identiques','chart')}
  ${w.length?`<h3>Résultats des WOD</h3>${w.map(a=>linkRow((state.demo?'five-example:':'entry:')+a.h.id,esc(a.b.title)+' · '+shortDay(a.h.date),scoreText(a)+(a.h.partial?' · Partiel':''))).join('')}`:''}`
 }

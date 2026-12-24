@@ -31,7 +31,12 @@ function handle(a){
  if(key.startsWith('plan-'))return coachAction(key,i,+j,k);
  if(key.startsWith('v-'))return vAction(key,i,+j,+k);
  switch(key){
+  case 'week-open':return openWeekly(v);
   case 'go':return go(v);
+  case 'race-stop':return freezeRace();
+  case 'race-confirm':
+   if(timer&&!timer.waiting&&!timer.since&&!countdown&&i===timer.i&&againstClock(nowBlock())&&elapsed()>=1){closeModal();advance(false,true)}
+   break;
   case 'markInterval':markInterval();break;
   case 'template':if(!db.active){db.plan=referencePlan();save();go('plan')}break;
   case 'feedback':editResponses(i);break;
@@ -63,8 +68,8 @@ function handle(a){
   case 'abandon':show('Abandonner la séance ?',`<p>Les résultats de cette séance ne seront pas enregistrés.</p>${btn('discard','Abandonner','danger gap')}${btn('close','Annuler','plain gap')}`);break;
   case 'discard':stopTime();draft={};coaching=null;delete db.active;save();go('home',{},true);break;
   case 'rest':timer.restUntil=timer.restUntil>elapsed()?0:Math.floor(elapsed())+nowBlock().rest;tick(true);break;
-  case 'next':if(countdown){countdown=0;timer.since=Date.now()}advance(false);break;
-  case 'round+':case 'round-':draft.rounds=Math.max(0,draft.rounds+(key==='round+'?1:-1));persistTimer();tick(true);break;
+  case 'next':if(!timer||timer.waiting)return;if(countdown){countdown=0;timer.since=Date.now()}advance(false);break;
+  case 'round+':case 'round-':if(!timer||!countLaps(nowBlock()))return;draft.rounds=Math.max(0,draft.rounds+(key==='round+'?1:-1));persistTimer();tick(true);break;
   case 'wide':if(document.fullscreenElement)document.exitFullscreen();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>toast('Plein écran indisponible'));else toast('Plein écran indisponible sur cet appareil');break;
   case 'sets':setsUI(i,+j);break;
   case 'extraSet':{const block=p.blocks[i],rows=$('#setrows');rows.insertAdjacentHTML('beforeend',setRow(block,block.moves[+j],rows.children.length));break}
@@ -115,11 +120,12 @@ document.addEventListener('input',e=>{
  if(t.id==='findLib')filterLib();
  if(t.name==='moves')updateBox(t);
  if(t.name==='groups')t.dataset.manual='1';
- if(f?.id==='finish'){const fd=new FormData(f);Object.assign(draft,{wodScores:readWodScores(fd,plan(),draft),feedback:extractFeedback(fd,plan()),notes:fd.get('notes'),partial:fd.get('status')==='part',rounds:roundScore(fd),reps:+fd.get('reps'),rpe:+fd.get('rpe')});save()}
+ if(f?.id==='finish'){const fd=new FormData(f);Object.assign(draft,{wodScores:readWodScores(fd,plan(),draft),feedback:extractFeedback(fd,plan()),notes:fd.get('notes'),partial:fd.get('status')==='part',rounds:roundScore(fd),reps:+fd.get('reps'),rpe:+fd.get('rpe')});updateRaceFields();save()}
 });
 document.addEventListener('change',e=>{
  const t=e.target;
  syncFields(t);
+ if(t.name==='place'&&t.form?.id==='routine52')$('#jump52').hidden=t.value!=='home'&&!t.form.elements.noJump.checked;
  if(t.name==='run'){$('#runpanel').hidden=t.value==='off';if(t.value==='off'){t.form.elements.runMin.value=8;t.form.elements.meters.value=''}}
  if(t.id==='sound'){db.sound=t.checked;save()}
  if(t.id==='import')readFile(t.files[0]);
@@ -137,6 +143,7 @@ document.addEventListener('submit',e=>{
   if(masked&&f.id!=='unlock')return;
   switch(f.id){
    case 'unlock':case 'privacy':authSubmit(f,fd);break;
+   case 'routine52':chooseRoutine(f,fd);break;
    case 'readiness':applyReady(fd);break;
    case 'timerPrefs':db.delay=+fd.get('delay');db.voice=fd.has('voice');db.sound=fd.has('sound')||db.voice;save();closeModal();render();break;
    case 'fruit':prepareTest(+f.dataset.i,+fd.get('load'));break;
@@ -157,7 +164,7 @@ document.addEventListener('submit',e=>{
    }
    case 'profile':{
     if(!fd.get('name').trim())throw Error('Indique un prénom.');
-    db.name=fd.get('name').trim();db.goal=+fd.get('goal');db.gear=fd.getAll('gear');invalidate();closeModal();render();break}
+    db.name=fd.get('name').trim();db.goal=+fd.get('goal');db.scheduleSet=true;db.gear=fd.getAll('gear');invalidate();closeModal();render();break}
    case 'edit':case 'blockEdit':case 'finisher':case 'newBlock':vSubmit(f,fd);break;
   }
  }catch(err){const el=f.querySelector('.wrong');if(el){el.textContent=err.message;el.scrollIntoView({block:'nearest'})}else warn(err.message)}

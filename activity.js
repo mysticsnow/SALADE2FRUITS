@@ -16,7 +16,7 @@ function record(h){
  go('activity',{week:monday(h.date)},true);toast('Séance enregistrée.')
 }
 function entry(h){
- return btn('entry:'+h.id,`<span class="tile ${h.box?'orange':''}">${I(h.box?'box':'home')}</span><span class="grow"><b>${esc(h.title)}</b><small>${formatDate(h.date)} · ${h.box?'Box':'Maison'} · ${duration(h.min)}${h.partial?' · Partielle':''}</small></span>${I('right',17)}`,'row')
+ return btn('entry:'+h.id,`<span class="tile ${h.box?'orange':''}">${I(h.box?'box':'home')}</span><span class="grow"><b>${esc(h.title)}</b><small>${formatDate(h.date)} · ${h.box?'Box':h.plan?.routine==='cardio'?'Cardio':h.plan?.routine==='mobility'?'Mobilité':'Maison'} · ${duration(h.min)}${h.partial?' · Partielle':''}</small></span>${I('right',17)}`,'row')
 }
 function box(){
  shell(`<form id="box" class="stack"><div class="grid">${inp('date','Date',day(),`max="${day()}" required`,'date')}${inp('min','Durée (min)',60,'min="1" max="600" required')}</div>
@@ -40,9 +40,9 @@ function storeBox(fd){
 function sessionInfo(id){
  const h=db.history.find(h=>h.id===id);
  show(h.title,`<p>${formatDate(h.date)} · ${duration(h.min)} · Difficulté ${h.rpe}/10</p>
- <small>${h.groups.map(g=>groups[g]).join(' · ')}</small>${h.box?`<p>${esc(h.moves)}</p>`:h.plan.blocks.map((b,i)=>`<h3>${esc(blockName(b))} · ${b.mins} min</h3>${h.log&&!attended(h,b,i)?'<small>Non réalisé</small>':h.log?`<small>Réalisé · ${mm(h.log.find(x=>x.i===i)?.seconds||0)}</small>`:''}${feedbackSummary(h.feedback?.[i])}${changeSummary(h,b)}${b.moves.map(m=>`<p>${labelFor(b,m)} ${E(m.id).name}${setText(h.perBlock?h.perBlock[b.uid]?.[m.id]:h.sets[m.id])}</p>`).join('')}`).join('')}
- ${h.plan&&!oneWod(h)?efforts([h]).map((a,j)=>`<p class="panel">Metcon ${j+1} · ${esc(a.b.title)} · ${scoreText(a)}</p>`).join(''):h.wodTime!=null?`<p class="panel">WOD · ${mm(h.wodTime)}${h.rounds!=null?' · '+h.rounds+(h.rounds===1?' tour':' tours'):''}${h.reps?' + '+h.reps+' reps':''}</p>`:''}
- <p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(h.notes)}</p>${!h.box?btn('recalibrate:'+id,'Adapter cette séance','primary gap')+btn('feedback:'+id,'Renseigner mon ressenti','secondary gap')+btn('replay:'+id,hasOddIntervals(h.plan)?'Refaire avec des tours complets':'Refaire à l’identique','outline gap'):''}${trialControls(h)}${btn('remove:'+id,'Supprimer cette activité','plain rust gap')}`)
+ <small>${h.groups.map(g=>groups[g]).join(' · ')}</small>${h.box?`<p>${esc(h.moves)}</p>`:h.plan.blocks.map((b,i)=>`<h3>${esc(blockName(b))} · ${b.mins} min</h3>${h.log&&!attended(h,b,i)?'<small>Non réalisé</small>':h.log?`<small>Réalisé · ${mm(h.log.find(x=>x.i===i)?.seconds||0)}</small>`:''}${b.guided?'<small>'+esc(b.note)+'</small>':''}${feedbackSummary(h.feedback?.[i])}${changeSummary(h,b)}${b.moves.map(m=>`<p>${labelFor(b,m)} ${E(m.id).name}${setText(h.perBlock?h.perBlock[b.uid]?.[m.id]:h.sets[m.id])}</p>`).join('')}`).join('')}
+ ${h.plan?efforts([h]).map((a,j)=>racePanel(h,a.b,a.i)||`<p class="panel">${esc(a.b.title)} · ${scoreText(a)}</p>`).join(''):''}
+ <p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(h.notes)}</p>${!h.box?(specialPlan(h.plan)?btn('week-open:'+h.plan.routine,'Préparer une autre séance','primary gap'):btn('recalibrate:'+id,'Adapter cette séance','primary gap')+btn('feedback:'+id,'Renseigner mon ressenti','secondary gap'))+btn('replay:'+id,hasOddIntervals(h.plan)?'Refaire avec des tours complets':'Refaire à l’identique','outline gap'):''}${trialControls(h)}${btn('remove:'+id,'Supprimer cette activité','plain rust gap')}`)
 }
 const setText=s=>s?.rows.length?`<small>${s.rows.map(r=>(r.kg?kg(r.kg)+' × ':'')+r.reps).join(' · ')}${s.rir!=null?' · RIR '+s.rir+(s.rir===4?'+':''):''}</small>`:'';
 function benchmarks(){
@@ -51,10 +51,16 @@ function benchmarks(){
 }
 function program(){
  const p=todayPlan(),ids=uniq([...(p?.blocks.find(b=>b.kind==='s')?.moves.map(m=>m.id)||[]),...db.history.flatMap(h=>Object.keys(h.sets||{}).map(Number)),0,1,2,3,4,5]).filter(id=>enabled(E(id),defaults())).slice(0,8);
- shell(`${weekCard(p)}<h2>Prochaine priorité</h2>${p?linkRow('go:plan',`<span class="kicker">${esc(p.title)}</span>`,esc(p.reason)):linkRow('go:setup','Personnaliser')}
- ${linkRow('go:tests','WOD repères','6 tests et tes propres séances','chart')}${benchmarks()}<h2>Exercices repères</h2>
+ const full=weekProgress().full;
+ const action=db.active?'resume':full||!p?'go:setup':'go:plan';
+ const label=db.active?'Reprendre ma séance':full?'Créer une séance libre':p?'Voir ma prochaine séance':'Personnaliser';
+ shell(`<div class="program52"><div>${scheduleUI()}
+ ${btn(action,label,'primary gap')}
+ </div><div>${weekCard(p)}</div></div><div class="under52"><section>
+ <h2>Mes repères</h2>
+ ${linkRow('go:tests','WOD repères','6 tests et tes propres séances','chart')}${benchmarks()}${linkRow('favorites','Mes favoris','','heart')}</section><section><h2>Exercices repères</h2>
  ${ids.map(i=>{const s=lastSets(i)[0],r=s?.rows.at(-1);return linkRow('progress:'+i,E(i).name,r?(r.kg?kg(r.kg)+' par haltère · ':'')+r.reps+(E(i).sec?' s':' reps'):'À calibrer pendant ta séance')}).join('')}
- ${btn(p?'go:plan':'go:setup','Voir ma prochaine séance','primary gap')}${linkRow('favorites','Mes favoris','','heart')}`,'Programme')
+ </section></div>`,'Programme',true)
 }
 function activity(){
  const start=state.week||monday(),days=Array.from({length:7},(_,i)=>plus(i,start)),h=db.history.filter(x=>days.includes(x.date)),filtered=h.filter(x=>!state.day||x.date===state.day);
@@ -91,14 +97,14 @@ function muscles(){
 
 
 function profile(){
- shell(`${btn('settings',`<span class="grow"><b class="big">${esc(db.name)}</b><small>Confirmé · Objectif ${db.goal} séances maison par semaine</small></span>${I('right',19)}`,'panel line','Modifier mon profil').replace('panel line','panel line wideprofile')}
+ shell(`${btn('settings',`<span class="grow"><b class="big">${esc(db.name)}</b><small>Confirmé · Objectif ${weeklyGoal()} séances maison par semaine</small></span>${I('right',19)}`,'panel line','Modifier mon profil').replace('panel line','panel line wideprofile')}
  <div class="line gap"><h2 style="margin:12px 0">Mon matériel</h2>${icon('settings','edit','Modifier mon matériel','flat orange')}</div>
  ${db.gear.map(k=>`<div class="row"><strong>${({D:'Haltères',K:'Kettlebell',X:'Box',R:'Corde à sauter'})[k]||gear[k]}</strong><span class="end">${({D:'Réglables ≤ 10 kg<br><small>Paires de 12,5 · 15 · 17,5 · 20 · 25 kg</small>',X:'24 pouces',K:'20 kg',R:'Au choix'})[k]||'Disponible'}</span></div>`).join('')}
  ${btn('go:library',I('book')+'Bibliothèque d’exercices','primary gap')}
  ${linkRow('favorites','Séances favorites','','heart')}
  ${linkRow('five-timer','Réglages du chrono','Décompte, son et voix','clock')}
- <h2>Mes données</h2><small class="version">SALADE2FRUITS · V5.1${TRIAL_BUILD?' · Essai':''}</small>
- <p class="small">${TRIAL_BUILD?'Cet essai a son propre historique. Importe une copie de ta sauvegarde V4.1 pour retrouver tes résultats.':'Tes séances restent dans ce navigateur. Exporte une copie avant de changer d’appareil ou de site.'}</p>
+ <h2>Mes données</h2><small class="version">SALADE2FRUITS · V5.2.1${TRIAL_BUILD?' · Essai':''}</small>
+ <p class="small">${TRIAL_BUILD?'Cet essai a son propre historique. Importe une copie de ta sauvegarde V5.1 ou V4.1 pour retrouver tes résultats.':'Tes séances restent dans ce navigateur. Exporte une copie avant de changer d’appareil ou de site.'}</p>
  ${migration?.key&&!migration.unreadable?linkRow('backupLegacy','Exporter la copie '+migration.source,'Données d’origine · JSON en clair','save'):''}
  ${needsPin()?linkRow('five-hide','Verrouiller maintenant','','lock'):''}
  ${linkRow('five-lock','Code personnel',needsPin()?'Activé · Modifier la protection':'Facultatif · Masque l’écran au chargement','lock')}
@@ -109,7 +115,7 @@ function profile(){
  <details><summary>Installer sur mon téléphone</summary><p>Ouvre le site avec une connexion. Sur iPhone, choisis Partager puis Sur l’écran d’accueil dans Safari. Sur Android, utilise le menu de Chrome puis Installer l’application ou Ajouter à l’écran d’accueil.</p><small>Les vidéos externes nécessitent une connexion. Les navigateurs peuvent suspendre les signaux sonores en arrière-plan.</small></details>`,'Profil')
 }
 function settings(){
- show('Mon profil',`<form id="profile" class="stack">${inp('name','Prénom',db.name,'required maxlength="28"','text')}${sel('goal',{3:'3 séances',4:'4 séances'},db.goal,'Objectif maison par semaine')}<div><h3>Matériel et espace disponibles</h3>${checks('gear',gear,db.gear)}</div><p class="small">Le poids du corps est toujours disponible. La corde doit aussi être activée le jour de la séance.</p>${submit('Enregistrer')}</form>`)
+ show('Mon profil',`<form id="profile" class="stack">${inp('name','Prénom',db.name,'required maxlength="28"','text')}${sel('goal',{3:'3 séances',4:'4 séances',6:'6 séances · 4 classiques, cardio, mobilité'},weeklyGoal(),'Objectif maison par semaine')}<div><h3>Matériel et espace disponibles</h3>${checks('gear',gear,db.gear)}</div><p class="small">Le poids du corps est toujours disponible. La corde doit aussi être activée le jour de la séance.</p>${submit('Enregistrer')}</form>`)
 }
 function library(){
  shell(`<input type="search" id="findLib" placeholder="Rechercher un mouvement" aria-label="Rechercher"><div class="grid gap">${sel('mat',{'':'Matériel','free':'Poids du corps',...gear},'')}${sel('group',{'':'Muscles',...groups},'')}</div><div class="gap">${sel('pref',{'':'Tous les mouvements',liked:'Mes favoris',rare:'Moins souvent',except:'Exclus'},'')}</div>
@@ -132,9 +138,9 @@ function favorites(){
 }
 function reuse(p){
  if(db.active)throw Error('Termine d’abord la séance en cours.');
- const next=clone(p);next.c=replayConfig(next.c);
+ const next=clone(p);delete next.suggested;next.c=replayConfig(next.c);
  verifyReplay(next);
- if(next.c.boxSoon||next.c.gentle||next.c.energy===0)next.timingNote='Séance reprise à l’identique. Pour alléger le volume, choisis « Adapter cette séance » depuis Activité.';
+ if(!specialPlan(next)&&(next.c.boxSoon||next.c.gentle||next.c.energy===0))next.timingNote='Séance reprise à l’identique. Pour alléger le volume, choisis « Adapter cette séance » depuis Activité.';
  if(!next.c.rpeGoal)setDifficulty(next.c);
  next.blocks.forEach(identify);next.day=day();
  normalizeIntervals(next,false);
@@ -158,7 +164,7 @@ async function restore(file){
    if(typeof v==='string'&&k!=='memo'&&k!=='tempo'&&k!=='notes'&&k!=='moves'&&k!=='name'&&k!=='title'&&k!=='testName'&&/[<>"&]/.test(v))throw Error();
    return v
   });
-  const a=o.data;if(o.application!=='SALADE2FRUITS'||o.version!==1||!a.name||![3,4].includes(a.goal)||!a.gear.every(k=>Object.hasOwn(gear,k))||!['except','liked','rare'].every(k=>a[k].every(id=>E(id)))||!a.history.every(h=>Number.isSafeInteger(h.id)&&/^\d{4}-\d\d-\d\d$/.test(h.date)&&h.groups.every(g=>Object.hasOwn(groups,g))&&Array.isArray(h.used)&&typeof h.min==='number')||!a.config||!Object.hasOwn(modes,a.config.mode))throw Error();
+  const a=o.data;if(o.application!=='SALADE2FRUITS'||o.version!==1||!a.name||![3,4,6].includes(a.goal)||!a.gear.every(k=>Object.hasOwn(gear,k))||!['except','liked','rare'].every(k=>a[k].every(id=>E(id)))||!a.history.every(h=>Number.isSafeInteger(h.id)&&/^\d{4}-\d\d-\d\d$/.test(h.date)&&h.groups.every(g=>Object.hasOwn(groups,g))&&Array.isArray(h.used)&&typeof h.min==='number')||!a.config||!Object.hasOwn(modes,a.config.mode))throw Error();
   checkBackup(a);
   for(const h of a.history){
    if(h.testName!=null&&(typeof h.testName!=='string'||h.testName.length>80))throw Error();

@@ -1,5 +1,5 @@
 
-const scope=self.registration.scope,version='5.1.0',prefix='s2f-'+scope+'-',cacheName=prefix+version;
+const scope=self.registration.scope,version='5.2.1',prefix='s2f-'+scope+'-',cacheName=prefix+version;
 const scripts=['style.css','exercises.js','videos.js','engine.js','calibration.js','program.js','conditioning.js','coach.js','storage.js','ui.js','training.js','editor.js','activity.js','progress.js','bench.js','session.js','privacy.js','app.js'];
 const resources=['./','index.html','400Regular.woff','700Bold.woff','mark.svg','bell.png','icon-192.png','icon-512.png','manifest.webmanifest',...scripts.map(file=>file+'?v='+version)];
 const urls=new Set(resources.map(path=>new URL(path,scope).href));
